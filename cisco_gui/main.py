@@ -1,0 +1,343 @@
+"""Main application window."""
+
+import tkinter as tk
+from tkinter import ttk, filedialog, messagebox
+import customtkinter as ctk
+import json
+import uuid
+from typing import Optional, Dict, List
+
+from cisco_gui.models.topology import (
+    Topology, Device, DeviceConfig, DeviceType, Interface,
+    InterfaceMode, VLAN, RoutingProtocol, Position, Connection
+)
+from cisco_gui.generators.router import RouterGenerator
+from cisco_gui.generators.switch import SwitchGenerator
+from cisco_gui.gui.canvas import TopologyCanvas
+from cisco_gui.gui.config_panel import ConfigPanel
+from cisco_gui.gui.command_output import CommandOutput
+
+
+ctk.set_appearance_mode("dark")
+ctk.set_default_color_theme("blue")
+
+
+class CiscoGUI(ctk.CTk):
+    """Main Cisco Command GUI application."""
+
+    def __init__(self):
+        super().__init__()
+
+        self.title("Cisco Command GUI - CCNA Network Configurator")
+        self.geometry("1400x900")
+        self.minsize(1000, 700)
+
+        self.topology = Topology()
+        self.selected_device: Optional[Device] = None
+        self.connecting_from: Optional[Device] = None
+        self.connecting_interface: Optional[str] = None
+
+        # Generators
+        self.generators = {
+            DeviceType.ROUTER: RouterGenerator(),
+            DeviceType.SWITCH: SwitchGenerator(),
+        }
+
+        self._setup_ui()
+        self._bind_shortcuts()
+
+    def _setup_ui(self):
+        # Main layout: toolbar | canvas | config_panel
+        # Bottom: command_output
+
+        # Toolbar
+        self.toolbar = ctk.CTkFrame(self, height=50)
+        self.toolbar.pack(fill="x", padx=5, pady=5)
+        self.toolbar.pack_propagate(False)
+
+        # Device palette
+        device_frame = ctk.CTkFrame(self.toolbar)
+        device_frame.pack(side="left", padx=10, pady=5)
+
+        ctk.CTkLabel(device_frame, text="Devices:", font=("Arial", 12, "bold")).pack(side="left", padx=5)
+
+        for dtype, label in [
+            (DeviceType.ROUTER, "Router"),
+            (DeviceType.SWITCH, "Switch"),
+            (DeviceType.PC, "PC"),
+            (DeviceType.FIREWALL, "Firewall"),
+        ]:
+            btn = ctk.CTkButton(
+                device_frame, text=label, width=80,
+                command=lambda dt=dtype: self._add_device(dt)
+            )
+            btn.pack(side="left", padx=2)
+
+        # Tool buttons
+        tool_frame = ctk.CTkFrame(self.toolbar)
+        tool_frame.pack(side="left", padx=20, pady=5)
+
+        self.connect_btn = ctk.CTkButton(
+            tool_frame, text="Connect Devices", width=120,
+            command=self._toggle_connect_mode
+        )
+        self.connect_btn.pack(side="left", padx=5)
+
+        ctk.CTkButton(
+            tool_frame, text="Generate Commands", width=140,
+            command=self._generate_commands
+        ).pack(side="left", padx=5)
+
+        # File operations
+        file_frame = ctk.CTkFrame(self.toolbar)
+        file_frame.pack(side="right", padx=10, pady=5)
+
+        ctk.CTkButton(file_frame, text="New", width=60, command=self._new_topology).pack(side="left", padx=2)
+        ctk.CTkButton(file_frame, text="Open", width=60, command=self._load_topology).pack(side="left", padx=2)
+        ctk.CTkButton(file_frame, text="Save", width=60, command=self._save_topology).pack(side="left", padx=2)
+        ctk.CTkButton(file_frame, text="Export", width=70, command=self._export_commands).pack(side="left", padx=2)
+
+        # Main content area
+        content = ctk.CTkFrame(self)
+        content.pack(fill="both", expand=True, padx=5, pady=(0, 5))
+
+        # Canvas (left) + Config Panel (right)
+        self.canvas = TopologyCanvas(content, self)
+        self.canvas.pack(side="left", fill="both", expand=True)
+
+        self.config_panel = ConfigPanel(content, self)
+        self.config_panel.pack(side="right", fill="y", padx=(5, 0))
+
+        # Command output (bottom)
+        self.command_output = CommandOutput(self)
+        self.command_output.pack(fill="x", padx=5, pady=(0, 5))
+
+        # Status bar
+        self.status_var = tk.StringVar(value="Ready")
+        self.status_bar = ctk.CTkLabel(self, textvariable=self.status_var, anchor="w")
+        self.status_bar.pack(fill="x", padx=10, pady=(0, 5))
+
+    def _bind_shortcuts(self):
+        self.bind("<Delete>", lambda e: self._delete_selected())
+        self.bind("<Control-s>", lambda e: self._save_topology())
+        self.bind("<Control-o>", lambda e: self._load_topology())
+        self.bind("<Control-n>", lambda e: self._new_topology())
+
+    def _add_device(self, device_type: DeviceType):
+        """Add a new device to the canvas."""
+        # Default position (cascading)
+        offset = len(self.topology.devices) * 30
+        x = 100 + offset
+        y = 100 + offset
+
+        # Create default config
+        hostname = f"{device_type.value}{len([d for d in self.topology.devices if d.type == device_type]) + 1}"
+        config = DeviceConfig(hostname=hostname)
+
+        device = Device(
+            id=str(uuid.uuid4())[:8],
+            type=device_type,
+            name=hostname,
+            position=Position(x=x, y=y),
+            config=config,
+        )
+
+        self.topology.devices.append(device)
+        self.canvas.add_device(device)
+        self.status_var.set(f"Added {device_type.value}: {hostname}")
+
+    def _toggle_connect_mode(self):
+        """Toggle connection mode."""
+        if self.connecting_from:
+            self.connecting_from = None
+            self.connecting_interface = None
+            self.connect_btn.configure(text="Connect Devices", fg_color=["#3B8ED0", "#1F6AA5"])
+            self.status_var.set("Connection mode off")
+        else:
+            self.connecting_from = None
+            self.connect_btn.configure(text="Cancel Connect", fg_color=["#D03B3B", "#A51F1F"])
+            self.status_var.set("Click first device, then second device to connect")
+
+    def _on_device_click(self, device: Device):
+        """Handle device click - for selection or connection."""
+        if self.connecting_from is None:
+            # First click - select device for connection
+            self.connecting_from = device
+            self.status_var.set(f"Selected {device.name}. Click target device.")
+        elif self.connecting_from == device:
+            # Clicked same device - cancel
+            self.connecting_from = None
+            self.status_var.set("Connection cancelled")
+        else:
+            # Second click - create connection
+            self._create_connection(self.connecting_from, device)
+            self.connecting_from = None
+            self.connect_btn.configure(text="Connect Devices", fg_color=["#3B8ED0", "#1F6AA5"])
+
+    def _create_connection(self, from_device: Device, to_device: Device):
+        """Create a connection between two devices."""
+        # Find available interfaces
+        from_iface = self._get_next_interface(from_device)
+        to_iface = self._get_next_interface(to_device)
+
+        if not from_iface or not to_iface:
+            messagebox.showerror("Error", "No available interfaces on one or both devices")
+            return
+
+        connection = Connection(
+            id=str(uuid.uuid4())[:8],
+            from_device=from_device.id,
+            from_interface=from_iface,
+            to_device=to_device.id,
+            to_interface=to_iface,
+        )
+
+        self.topology.connections.append(connection)
+        self.canvas.draw_connection(connection)
+        self.status_var.set(f"Connected {from_device.name}:{from_iface} <-> {to_device.name}:{to_iface}")
+
+    def _get_next_interface(self, device: Device) -> Optional[str]:
+        """Get next available interface name for a device."""
+        used = set()
+        for conn in self.topology.connections:
+            if conn.from_device == device.id:
+                used.add(conn.from_interface)
+            if conn.to_device == device.id:
+                used.add(conn.to_interface)
+
+        # Generate interface names based on device type
+        if device.type == DeviceType.ROUTER:
+            for i in range(4):
+                name = f"GigabitEthernet0/{i}"
+                if name not in used:
+                    return name
+        elif device.type == DeviceType.SWITCH:
+            for i in range(24):
+                name = f"FastEthernet0/{i}"
+                if name not in used:
+                    return name
+        elif device.type == DeviceType.FIREWALL:
+            for i in range(4):
+                name = f"GigabitEthernet0/{i}"
+                if name not in used:
+                    return name
+
+        return None
+
+    def _on_device_select(self, device: Device):
+        """Handle device selection for configuration."""
+        self.selected_device = device
+        self.config_panel.show_device(device)
+        self.status_var.set(f"Configuring: {device.name}")
+
+    def _delete_selected(self):
+        """Delete selected device or connection."""
+        if self.selected_device:
+            # Remove connections first
+            self.topology.connections = [
+                c for c in self.topology.connections
+                if c.from_device != self.selected_device.id and c.to_device != self.selected_device.id
+            ]
+            # Remove device
+            self.topology.devices = [d for d in self.topology.devices if d.id != self.selected_device.id]
+            self.canvas.redraw()
+            self.config_panel.clear()
+            self.selected_device = None
+            self.status_var.set("Device deleted")
+
+    def _generate_commands(self):
+        """Generate commands for all devices."""
+        results = {}
+        for device in self.topology.devices:
+            generator = self.generators.get(device.type)
+            if generator:
+                try:
+                    commands = generator.generate(device.config)
+                    results[device.name] = commands
+                except Exception as e:
+                    results[device.name] = [f"Error: {e}"]
+            else:
+                results[device.name] = [f"No generator for {device.type.value}"]
+
+        self.command_output.show_results(results)
+        self.status_var.set(f"Generated commands for {len(results)} devices")
+
+    def _new_topology(self):
+        """Create a new empty topology."""
+        if messagebox.askyesno("New Topology", "Discard current topology?"):
+            self.topology = Topology()
+            self.canvas.redraw()
+            self.config_panel.clear()
+            self.command_output.clear()
+            self.selected_device = None
+            self.status_var.set("New topology created")
+
+    def _save_topology(self):
+        """Save topology to JSON file."""
+        filepath = filedialog.asksaveasfilename(
+            defaultextension=".json",
+            filetypes=[("JSON files", "*.json"), ("All files", "*.*")],
+            title="Save Topology"
+        )
+        if filepath:
+            try:
+                data = self.topology.model_dump()
+                with open(filepath, "w") as f:
+                    json.dump(data, f, indent=2)
+                self.status_var.set(f"Saved to {filepath}")
+            except Exception as e:
+                messagebox.showerror("Save Error", str(e))
+
+    def _load_topology(self):
+        """Load topology from JSON file."""
+        filepath = filedialog.askopenfilename(
+            filetypes=[("JSON files", "*.json"), ("All files", "*.*")],
+            title="Load Topology"
+        )
+        if filepath:
+            try:
+                with open(filepath, "r") as f:
+                    data = json.load(f)
+                self.topology = Topology.model_validate(data)
+                self.canvas.redraw()
+                self.config_panel.clear()
+                self.command_output.clear()
+                self.selected_device = None
+                self.status_var.set(f"Loaded from {filepath}")
+            except Exception as e:
+                messagebox.showerror("Load Error", str(e))
+
+    def _export_commands(self):
+        """Export generated commands to text files."""
+        if not self.command_output.has_results():
+            messagebox.showwarning("No Commands", "Generate commands first")
+            return
+
+        directory = filedialog.askdirectory(title="Select Export Directory")
+        if directory:
+            try:
+                results = self.command_output.get_results()
+                for name, commands in results.items():
+                    filepath = f"{directory}/{name}.txt"
+                    with open(filepath, "w") as f:
+                        f.write("!\n")
+                        f.write(f"! Configuration for {name}\n")
+                        f.write("!\n\n")
+                        f.write("\n".join(commands))
+                self.status_var.set(f"Exported {len(results)} device configs to {directory}")
+            except Exception as e:
+                messagebox.showerror("Export Error", str(e))
+
+    def run(self):
+        """Run the application."""
+        self.mainloop()
+
+
+def main():
+    """Entry point."""
+    app = CiscoGUI()
+    app.run()
+
+
+if __name__ == "__main__":
+    main()

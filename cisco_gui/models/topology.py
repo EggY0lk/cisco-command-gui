@@ -1,0 +1,275 @@
+"""Topology models for Cisco Command GUI.
+
+Pydantic v2 models for network topology representation including devices,
+interfaces, VLANs, routing protocols, and connections.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+from typing import Any, Dict, List, Literal, Optional
+
+from pydantic import BaseModel, Field, model_serializer, model_validator
+
+
+class DeviceType(str, Enum):
+    """Network device types supported in the topology."""
+
+    ROUTER = "router"
+    SWITCH = "switch"
+    PC = "pc"
+    FIREWALL = "firewall"
+
+
+class InterfaceMode(str, Enum):
+    """Switch interface modes."""
+
+    ACCESS = "access"
+    TRUNK = "trunk"
+    ROUTED = "routed"
+
+
+@dataclass(frozen=True, slots=True)
+class Position:
+    """2D canvas position for device placement."""
+
+    x: float
+    y: float
+
+    def to_dict(self) -> Dict[str, float]:
+        """Convert to dictionary for JSON serialization."""
+        return {"x": self.x, "y": self.y}
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, float]) -> Position:
+        """Create Position from dictionary."""
+        return cls(x=data["x"], y=data["y"])
+
+
+class Interface(BaseModel):
+    """Network interface configuration."""
+
+    name: str = Field(..., description="Interface name (e.g., GigabitEthernet0/0)")
+    ip_address: Optional[str] = Field(
+        None, description="IP address in CIDR notation (e.g., 192.168.1.1/24)"
+    )
+    vlan: Optional[int] = Field(None, description="Access VLAN ID", ge=1, le=4094)
+    trunk_allowed_vlans: List[int] = Field(
+        default_factory=list, description="Allowed VLANs on trunk interface"
+    )
+    mode: InterfaceMode = Field(
+        default=InterfaceMode.ROUTED, description="Interface mode"
+    )
+    description: Optional[str] = Field(None, description="Interface description")
+
+    @model_validator(mode="after")
+    def validate_vlan_consistency(self) -> Interface:
+        """Validate VLAN settings match interface mode."""
+        if self.mode == InterfaceMode.ACCESS and self.trunk_allowed_vlans:
+            raise ValueError("Access interfaces cannot have trunk_allowed_vlans")
+        if self.mode == InterfaceMode.TRUNK and self.vlan is not None:
+            raise ValueError("Trunk interfaces use trunk_allowed_vlans, not vlan")
+        if self.mode == InterfaceMode.ROUTED and (self.vlan is not None or self.trunk_allowed_vlans):
+            raise ValueError("Routed interfaces cannot have VLAN settings")
+        return self
+
+
+class VLAN(BaseModel):
+    """VLAN configuration."""
+
+    id: int = Field(..., description="VLAN ID", ge=1, le=4094)
+    name: str = Field(..., description="VLAN name", min_length=1, max_length=32)
+    interfaces: List[str] = Field(
+        default_factory=list, description="Interface names assigned to this VLAN"
+    )
+
+
+class RoutingProtocol(BaseModel):
+    """Routing protocol configuration."""
+
+    type: Literal["static", "ospf", "eigrp", "rip"] = Field(
+        ..., description="Routing protocol type"
+    )
+    networks: List[str] = Field(
+        default_factory=list, description="Network statements for dynamic routing"
+    )
+    process_id: Optional[int] = Field(
+        None, description="Process ID for OSPF/EIGRP", ge=1, le=65535
+    )
+    next_hop: Optional[str] = Field(
+        None, description="Next-hop IP for static routes"
+    )
+
+    @model_validator(mode="after")
+    def validate_process_id(self) -> RoutingProtocol:
+        """Validate process_id is present for protocols that require it."""
+        if self.type in ("ospf", "eigrp") and self.process_id is None:
+            raise ValueError(f"{self.type.upper()} requires a process_id")
+        if self.type in ("rip",) and self.process_id is not None:
+            raise ValueError(f"{self.type.upper()} does not use process_id")
+        if self.type == "static" and self.next_hop is None and self.process_id is None:
+            raise ValueError("Static routes require a next_hop or process_id (as next-hop IP)")
+        return self
+
+
+class SSHConfig(BaseModel):
+    """SSH configuration for device."""
+
+    enabled: bool = True
+    username: str = Field(..., min_length=1)
+    password: Optional[str] = Field(None, description="SSH password (optional if key-based)")
+    key_path: Optional[str] = Field(None, description="Path to SSH private key")
+    port: int = Field(default=22, ge=1, le=65535)
+    version: int = Field(default=2, description="SSH version (1 or 2)")
+    domain_name: str = Field(default="local", description="Domain name for crypto keys")
+    key_modulus: int = Field(default=2048, description="RSA key modulus size")
+
+
+class DeviceConfig(BaseModel):
+    """Complete device configuration."""
+
+    hostname: str = Field(..., min_length=1, max_length=64)
+    interfaces: List[Interface] = Field(default_factory=list)
+    vlans: List[VLAN] = Field(default_factory=list)
+    routing: List[RoutingProtocol] = Field(default_factory=list)
+    enable_password: Optional[str] = Field(None, description="Enable secret password")
+    ssh_config: Optional[SSHConfig] = None
+
+    @model_validator(mode="after")
+    def validate_unique_interface_names(self) -> DeviceConfig:
+        """Ensure all interface names are unique within the device."""
+        names = [iface.name for iface in self.interfaces]
+        if len(names) != len(set(names)):
+            raise ValueError("Duplicate interface names found")
+        return self
+
+    @model_validator(mode="after")
+    def validate_unique_vlan_ids(self) -> DeviceConfig:
+        """Ensure all VLAN IDs are unique within the device."""
+        ids = [vlan.id for vlan in self.vlans]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Duplicate VLAN IDs found")
+        return self
+
+
+class Device(BaseModel):
+    """Network device in the topology."""
+
+    id: str = Field(..., description="Unique device identifier")
+    type: DeviceType
+    name: str = Field(..., min_length=1, max_length=64)
+    position: Position
+    config: DeviceConfig
+
+    def model_dump_json(self, **kwargs: Any) -> str:
+        """Serialize to JSON with Position handling."""
+        data = self.model_dump(mode="json")
+        data["position"] = self.position.to_dict()
+        import json
+
+        return json.dumps(data, **kwargs)
+
+    @classmethod
+    def model_validate_json(cls, json_data: str | bytes, **kwargs: Any) -> Device:
+        """Deserialize from JSON with Position handling."""
+        import json
+
+        data = json.loads(json_data)
+        if "position" in data and isinstance(data["position"], dict):
+            data["position"] = Position.from_dict(data["position"])
+        return cls.model_validate(data, **kwargs)
+
+
+class Connection(BaseModel):
+    """Connection between two device interfaces."""
+
+    id: str = Field(..., description="Unique connection identifier")
+    from_device: str = Field(..., description="Source device ID")
+    from_interface: str = Field(..., description="Source interface name")
+    to_device: str = Field(..., description="Destination device ID")
+    to_interface: str = Field(..., description="Destination interface name")
+
+    @model_validator(mode="after")
+    def validate_not_self_connection(self) -> Connection:
+        """Ensure connection is not to the same device."""
+        if self.from_device == self.to_device and self.from_interface == self.to_interface:
+            raise ValueError("Cannot connect an interface to itself")
+        return self
+
+
+class Topology(BaseModel):
+    """Complete network topology."""
+
+    devices: List[Device] = Field(default_factory=list)
+    connections: List[Connection] = Field(default_factory=list)
+
+    def model_dump_json(self, **kwargs: Any) -> str:
+        """Serialize to JSON with Position handling."""
+        data = self.model_dump(mode="json")
+        for device_data in data.get("devices", []):
+            if "position" in device_data and isinstance(device_data["position"], dict):
+                # Position is already serialized as dict by model_dump(mode="json")
+                pass
+        import json
+
+        return json.dumps(data, **kwargs)
+
+    @classmethod
+    def model_validate_json(cls, json_data: str | bytes, **kwargs: Any) -> Topology:
+        """Deserialize from JSON with Position handling."""
+        import json
+
+        data = json.loads(json_data)
+        for device_data in data.get("devices", []):
+            if "position" in device_data and isinstance(device_data["position"], dict):
+                device_data["position"] = Position.from_dict(device_data["position"])
+        return cls.model_validate(data, **kwargs)
+
+    def get_device(self, device_id: str) -> Optional[Device]:
+        """Get device by ID."""
+        for device in self.devices:
+            if device.id == device_id:
+                return device
+        return None
+
+    def get_connections_for_device(self, device_id: str) -> List[Connection]:
+        """Get all connections for a device."""
+        return [
+            conn
+            for conn in self.connections
+            if conn.from_device == device_id or conn.to_device == device_id
+        ]
+
+    def add_device(self, device: Device) -> None:
+        """Add device to topology, ensuring unique ID."""
+        if any(d.id == device.id for d in self.devices):
+            raise ValueError(f"Device with ID '{device.id}' already exists")
+        self.devices.append(device)
+
+    def add_connection(self, connection: Connection) -> None:
+        """Add connection to topology, ensuring unique ID and valid devices."""
+        if any(c.id == connection.id for c in self.connections):
+            raise ValueError(f"Connection with ID '{connection.id}' already exists")
+        if not self.get_device(connection.from_device):
+            raise ValueError(f"From device '{connection.from_device}' not found")
+        if not self.get_device(connection.to_device):
+            raise ValueError(f"To device '{connection.to_device}' not found")
+        self.connections.append(connection)
+
+    def remove_device(self, device_id: str) -> bool:
+        """Remove device and its connections. Returns True if removed."""
+        device = self.get_device(device_id)
+        if not device:
+            return False
+        self.devices = [d for d in self.devices if d.id != device_id]
+        self.connections = [
+            c for c in self.connections if c.from_device != device_id and c.to_device != device_id
+        ]
+        return True
+
+    def remove_connection(self, connection_id: str) -> bool:
+        """Remove connection by ID. Returns True if removed."""
+        original_len = len(self.connections)
+        self.connections = [c for c in self.connections if c.id != connection_id]
+        return len(self.connections) < original_len

@@ -1,0 +1,10 @@
+# Core dependencies
+pydantic>=2.0
+customtkinter>=5.2
+
+# Development dependencies (install with: pip install -e .[dev])
+# pytest>=7.0
+# pytest-cov>=4.0
+# pyinstaller>=6.0
+# ruff>=0.1.0
+# mypy>=1.0

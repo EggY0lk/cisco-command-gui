@@ -1,0 +1,16 @@
+{
+  "files_created": [
+    "cisco_gui/generators/__init__.py",
+    "cisco_gui/generators/base.py",
+    "cisco_gui/generators/router.py",
+    "cisco_gui/generators/switch.py",
+    "cisco_gui/generators/common.py",
+    "cisco_gui/models/__init__.py",
+    "cisco_gui/models/topology.py"
+  ],
+  "generator_classes": [
+    "CommandGenerator",
+    "RouterGenerator",
+    "SwitchGenerator"
+  ]
+}
