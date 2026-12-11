@@ -22,6 +22,77 @@ ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
 
 
+class InterfaceSelectionDialog(ctk.CTkToplevel):
+    """Dialog for selecting interfaces when connecting two devices."""
+
+    def __init__(self, parent, from_device: Device, to_device: Device,
+                 from_interfaces: List[str], to_interfaces: List[str]):
+        super().__init__(parent)
+        self.title("Select Interfaces to Connect")
+        self.geometry("450x350")
+        self.resizable(False, False)
+        self.transient(parent)
+        self.grab_set()
+
+        self.result = None
+
+        # Center on parent
+        self.update_idletasks()
+        x = parent.winfo_x() + (parent.winfo_width() // 2) - (450 // 2)
+        y = parent.winfo_y() + (parent.winfo_height() // 2) - (350 // 2)
+        self.geometry(f"+{x}+{y}")
+
+        self._setup_ui(from_device, to_device, from_interfaces, to_interfaces)
+
+    def _setup_ui(self, from_device: Device, to_device: Device,
+                  from_interfaces: List[str], to_interfaces: List[str]):
+        # From device
+        from_frame = ctk.CTkFrame(self)
+        from_frame.pack(fill="x", padx=20, pady=15)
+
+        ctk.CTkLabel(from_frame, text=f"From: {from_device.name} ({from_device.type.value})",
+                     font=("Arial", 12, "bold")).pack(anchor="w", padx=10, pady=5)
+
+        ctk.CTkLabel(from_frame, text="Select Interface:").pack(anchor="w", padx=10, pady=(5, 0))
+        self.from_combo = ctk.CTkComboBox(from_frame, values=from_interfaces, width=300)
+        self.from_combo.pack(fill="x", padx=10, pady=5)
+        if from_interfaces:
+            self.from_combo.set(from_interfaces[0])
+
+        # To device
+        to_frame = ctk.CTkFrame(self)
+        to_frame.pack(fill="x", padx=20, pady=15)
+
+        ctk.CTkLabel(to_frame, text=f"To: {to_device.name} ({to_device.type.value})",
+                     font=("Arial", 12, "bold")).pack(anchor="w", padx=10, pady=5)
+
+        ctk.CTkLabel(to_frame, text="Select Interface:").pack(anchor="w", padx=10, pady=(5, 0))
+        self.to_combo = ctk.CTkComboBox(to_frame, values=to_interfaces, width=300)
+        self.to_combo.pack(fill="x", padx=10, pady=5)
+        if to_interfaces:
+            self.to_combo.set(to_interfaces[0])
+
+        # Buttons
+        btn_frame = ctk.CTkFrame(self)
+        btn_frame.pack(fill="x", padx=20, pady=20)
+
+        ctk.CTkButton(btn_frame, text="Connect", width=100,
+                      command=self._on_connect).pack(side="right", padx=10)
+        ctk.CTkButton(btn_frame, text="Cancel", width=100,
+                      command=self._on_cancel).pack(side="right", padx=10)
+
+    def _on_connect(self):
+        from_iface = self.from_combo.get()
+        to_iface = self.to_combo.get()
+        if from_iface and to_iface:
+            self.result = (from_iface, to_iface)
+        self.destroy()
+
+    def _on_cancel(self):
+        self.result = None
+        self.destroy()
+
+
 class CiscoGUI(ctk.CTk):
     """Main Cisco Command GUI application."""
 
@@ -175,29 +246,35 @@ class CiscoGUI(ctk.CTk):
             self.connect_btn.configure(text="Connect Devices", fg_color=["#3B8ED0", "#1F6AA5"])
 
     def _create_connection(self, from_device: Device, to_device: Device):
-        """Create a connection between two devices."""
-        # Find available interfaces
-        from_iface = self._get_next_interface(from_device)
-        to_iface = self._get_next_interface(to_device)
+        """Create a connection between two devices with interface selection."""
+        # Get available interfaces for both devices
+        from_interfaces = self._get_available_interfaces(from_device)
+        to_interfaces = self._get_available_interfaces(to_device)
 
-        if not from_iface or not to_iface:
+        if not from_interfaces or not to_interfaces:
             messagebox.showerror("Error", "No available interfaces on one or both devices")
             return
 
-        connection = Connection(
-            id=str(uuid.uuid4())[:8],
-            from_device=from_device.id,
-            from_interface=from_iface,
-            to_device=to_device.id,
-            to_interface=to_iface,
-        )
+        # Show interface selection dialog
+        dialog = InterfaceSelectionDialog(self, from_device, to_device, from_interfaces, to_interfaces)
+        self.wait_window(dialog)
 
-        self.topology.connections.append(connection)
-        self.canvas.draw_connection(connection)
-        self.status_var.set(f"Connected {from_device.name}:{from_iface} <-> {to_device.name}:{to_iface}")
+        if dialog.result:
+            from_iface, to_iface = dialog.result
+            connection = Connection(
+                id=str(uuid.uuid4())[:8],
+                from_device=from_device.id,
+                from_interface=from_iface,
+                to_device=to_device.id,
+                to_interface=to_iface,
+            )
 
-    def _get_next_interface(self, device: Device) -> Optional[str]:
-        """Get next available interface name for a device."""
+            self.topology.connections.append(connection)
+            self.canvas.draw_connection(connection)
+            self.status_var.set(f"Connected {from_device.name}:{from_iface} <-> {to_device.name}:{to_iface}")
+
+    def _get_available_interfaces(self, device: Device) -> List[str]:
+        """Get list of available (unused) interfaces for a device."""
         used = set()
         for conn in self.topology.connections:
             if conn.from_device == device.id:
@@ -205,24 +282,28 @@ class CiscoGUI(ctk.CTk):
             if conn.to_device == device.id:
                 used.add(conn.to_interface)
 
-        # Generate interface names based on device type
+        available = []
         if device.type == DeviceType.ROUTER:
             for i in range(4):
                 name = f"GigabitEthernet0/{i}"
                 if name not in used:
-                    return name
+                    available.append(name)
         elif device.type == DeviceType.SWITCH:
             for i in range(24):
                 name = f"FastEthernet0/{i}"
                 if name not in used:
-                    return name
+                    available.append(name)
         elif device.type == DeviceType.FIREWALL:
             for i in range(4):
                 name = f"GigabitEthernet0/{i}"
                 if name not in used:
-                    return name
+                    available.append(name)
+        return available
 
-        return None
+    def _get_next_interface(self, device: Device) -> Optional[str]:
+        """Get next available interface name for a device (legacy fallback)."""
+        available = self._get_available_interfaces(device)
+        return available[0] if available else None
 
     def _on_device_select(self, device: Device):
         """Handle device selection for configuration."""

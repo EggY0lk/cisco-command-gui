@@ -126,6 +126,115 @@ class SSHConfig(BaseModel):
     key_modulus: int = Field(default=2048, description="RSA key modulus size")
 
 
+class DHCPPool(BaseModel):
+    """DHCP address pool configuration."""
+
+    name: str = Field(..., min_length=1)
+    network: str = Field(..., description="Network in CIDR notation (e.g., 192.168.1.0/24)")
+    default_router: Optional[str] = Field(None, description="Default gateway IP")
+    dns_servers: List[str] = Field(default_factory=list, description="DNS server IPs")
+    lease_days: int = Field(default=1, ge=0, le=365)
+    excluded_addresses: List[str] = Field(default_factory=list, description="Excluded IP ranges")
+
+
+class NATConfig(BaseModel):
+    """NAT/PAT configuration."""
+
+    inside_interfaces: List[str] = Field(default_factory=list, description="Inside (private) interfaces")
+    outside_interfaces: List[str] = Field(default_factory=list, description="Outside (public) interfaces")
+    static_mappings: List[Dict[str, str]] = Field(
+        default_factory=list, description="Static NAT mappings {inside_ip: outside_ip}"
+    )
+    pat_interface: Optional[str] = Field(None, description="Interface for PAT (overload)")
+    access_list: Optional[str] = Field(None, description="ACL for NAT traffic")
+
+
+class ACLRule(BaseModel):
+    """Access Control List rule."""
+
+    action: Literal["permit", "deny"] = Field(..., description="Permit or deny")
+    protocol: Literal["ip", "tcp", "udp", "icmp"] = Field(default="ip")
+    source: str = Field(default="any", description="Source IP/network (e.g., 192.168.1.0/24 or any)")
+    source_port: Optional[str] = Field(None, description="Source port/range (e.g., eq 80, range 1024 65535)")
+    destination: str = Field(default="any", description="Destination IP/network")
+    destination_port: Optional[str] = Field(None, description="Destination port/range")
+    log: bool = Field(default=False, description="Log matches")
+
+
+class ACL(BaseModel):
+    """Access Control List configuration."""
+
+    name: str = Field(..., min_length=1, description="ACL name or number")
+    type: Literal["standard", "extended"] = Field(default="extended")
+    rules: List[ACLRule] = Field(default_factory=list)
+    applied_interfaces: List[str] = Field(default_factory=list, description="Interfaces where ACL is applied")
+    direction: Literal["in", "out"] = Field(default="in")
+
+
+class PortSecurityConfig(BaseModel):
+    """Port Security configuration for switch interfaces."""
+
+    enabled: bool = False
+    max_mac_addresses: int = Field(default=1, ge=1, le=1024)
+    violation_mode: Literal["protect", "restrict", "shutdown"] = Field(default="shutdown")
+    mac_addresses: List[str] = Field(default_factory=list, description="Sticky/static MAC addresses")
+    aging_time: int = Field(default=0, description="Aging time in minutes (0 = no aging)")
+    aging_type: Literal["absolute", "inactivity"] = Field(default="absolute")
+
+
+class STPConfig(BaseModel):
+    """Spanning Tree Protocol configuration."""
+
+    mode: Literal["pvst", "rapid-pvst", "mst"] = Field(default="pvst")
+    priority: int = Field(default=32768, ge=0, le=61440)
+    hello_time: int = Field(default=2, ge=1, le=10)
+    forward_delay: int = Field(default=15, ge=4, le=30)
+    max_age: int = Field(default=20, ge=6, le=40)
+    portfast_interfaces: List[str] = Field(default_factory=list)
+    bpduguard_interfaces: List[str] = Field(default_factory=list)
+
+
+class EtherChannelConfig(BaseModel):
+    """EtherChannel (LACP/PAgP) configuration."""
+
+    group_number: int = Field(..., ge=1, le=48)
+    protocol: Literal["lacp", "pagp", "on"] = Field(default="lacp")
+    mode: Literal["active", "passive", "desirable", "auto", "on"] = Field(default="active")
+    member_interfaces: List[str] = Field(default_factory=list)
+    load_balance: Literal["src-mac", "dst-mac", "src-dst-mac", "src-ip", "dst-ip", "src-dst-ip"] = Field(default="src-dst-mac")
+
+
+class HSRPConfig(BaseModel):
+    """HSRP/VRRP/GLBP First Hop Redundancy Protocol configuration."""
+
+    protocol: Literal["hsrp", "vrrp", "glbp"] = Field(default="hsrp")
+    group: int = Field(..., ge=0, le=255)
+    virtual_ip: str = Field(..., description="Virtual IP address")
+    priority: int = Field(default=100, ge=1, le=255)
+    preempt: bool = Field(default=True)
+    authentication: Optional[str] = Field(None, description="Authentication string")
+    timers: Optional[Dict[str, int]] = Field(None, description="Hello/hold timers {hello: x, hold: y}")
+    interface: str = Field(..., description="Interface for HSRP")
+
+
+class DeviceHardeningConfig(BaseModel):
+    """Device security hardening configuration."""
+
+    banner_motd: Optional[str] = Field(None, description="Message of the Day banner")
+    banner_login: Optional[str] = Field(None, description="Login banner")
+    banner_exec: Optional[str] = Field(None, description="Exec banner")
+    password_encryption: bool = Field(default=True, description="Enable password encryption (service password-encryption)")
+    exec_timeout: int = Field(default=10, description="Exec timeout in minutes")
+    login_block_for: int = Field(default=120, description="Login block duration in seconds after failed attempts")
+    login_attempts: int = Field(default=3, description="Max failed login attempts before blocking")
+    logging_host: Optional[str] = Field(None, description="Syslog server IP")
+    logging_trap: Optional[str] = Field(None, description="Logging severity level")
+    ntp_server: Optional[str] = Field(None, description="NTP server IP")
+    snmp_community: Optional[str] = Field(None, description="SNMP community string")
+    snmp_location: Optional[str] = Field(None, description="SNMP location")
+    snmp_contact: Optional[str] = Field(None, description="SNMP contact")
+
+
 class DeviceConfig(BaseModel):
     """Complete device configuration."""
 
@@ -135,6 +244,14 @@ class DeviceConfig(BaseModel):
     routing: List[RoutingProtocol] = Field(default_factory=list)
     enable_password: Optional[str] = Field(None, description="Enable secret password")
     ssh_config: Optional[SSHConfig] = None
+    dhcp_pools: List[DHCPPool] = Field(default_factory=list)
+    nat_config: Optional[NATConfig] = None
+    acls: List[ACL] = Field(default_factory=list)
+    port_security: Optional[PortSecurityConfig] = None
+    stp_config: Optional[STPConfig] = None
+    etherchannels: List[EtherChannelConfig] = Field(default_factory=list)
+    hsrp_configs: List[HSRPConfig] = Field(default_factory=list)
+    hardening: Optional[DeviceHardeningConfig] = None
 
     @model_validator(mode="after")
     def validate_unique_interface_names(self) -> DeviceConfig:

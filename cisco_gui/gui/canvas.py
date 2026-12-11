@@ -70,15 +70,19 @@ class TopologyCanvas(ctk.CTkFrame):
         self._draw_grid()
 
     def _draw_grid(self):
-        """Draw background grid."""
+        """Draw background grid covering full scrollable area."""
         self.canvas.delete("grid")
-        width = self.canvas.winfo_reqwidth() or 2000
-        height = self.canvas.winfo_reqheight() or 2000
+        # Use a large fixed canvas size for grid coverage
+        # The canvas scrollregion will be updated when devices are added
+        width = 5000
+        height = 5000
 
         for x in range(0, width, 50):
             self.canvas.create_line(x, 0, x, height, fill="#2a2a4a", tags="grid")
         for y in range(0, height, 50):
             self.canvas.create_line(0, y, width, y, fill="#2a2a4a", tags="grid")
+        # Set scrollregion to cover the full grid
+        self.canvas.configure(scrollregion=(0, 0, width, height))
 
     def add_device(self, device: Device):
         """Add a device widget to the canvas."""
