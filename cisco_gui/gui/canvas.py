@@ -185,10 +185,9 @@ class TopologyCanvas(ctk.CTkFrame):
     def _on_release(self, event):
         """Handle drag release."""
         if self.drag_widget:
-            # Update device position in model
+            # Update device position in model (create new Position instance)
             device = self.drag_widget.device
-            device.position.x = self.drag_widget.x
-            device.position.y = self.drag_widget.y
+            device.position = Position(x=self.drag_widget.x, y=self.drag_widget.y)
 
             # Redraw connections
             self._redraw_connections_for_device(device)
@@ -273,8 +272,8 @@ class DeviceWidget:
     def _on_drag(self, event):
         """Handle drag."""
         if self.app.canvas.drag_widget == self:
-            x = self.app.canvas.canvasx(event.x)
-            y = self.app.canvas.canvasy(event.y)
+            x = self.app.canvas.canvas.canvasx(event.x)
+            y = self.app.canvas.canvas.canvasy(event.y)
             new_x = x - self.app.canvas.drag_start_x
             new_y = y - self.app.canvas.drag_start_y
             self.place(new_x, new_y)
@@ -282,8 +281,8 @@ class DeviceWidget:
     def _on_release(self, event):
         """Handle release."""
         if self.app.canvas.drag_widget == self:
-            self.device.position.x = self.x
-            self.device.position.y = self.y
+            # Create new Position instance (frozen dataclass)
+            self.device.position = Position(x=self.x, y=self.y)
             self.app.canvas._redraw_connections_for_device(self.device)
             self.app.canvas.drag_widget = None
 
