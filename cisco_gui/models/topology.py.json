@@ -1,4 +1,0 @@
-{
-  "file_path": "/c/Users/AlexNg/cisco-command-gui/cisco_gui/models/topology.py",
-  "model_classes": ["DeviceType", "InterfaceMode", "Position", "Interface", "VLAN", "RoutingProtocol", "SSHConfig", "DeviceConfig", "Device", "Connection", "Topology"]
-}
