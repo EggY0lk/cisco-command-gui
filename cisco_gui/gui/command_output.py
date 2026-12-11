@@ -32,9 +32,10 @@ class CommandOutput(ctk.CTkFrame):
         self.tabview = ctk.CTkTabview(self)
         self.tabview.pack(fill="both", expand=True, padx=5, pady=(0, 5))
 
-        # Placeholder
+        # Add initial empty tab with placeholder
+        initial_tab = self.tabview.add("Output")
         self.placeholder = ctk.CTkLabel(
-            self.tabview, text="Generate commands to see output",
+            initial_tab, text="Generate commands to see output",
             text_color="gray", font=("Arial", 12)
         )
         self.placeholder.pack(expand=True)
@@ -51,10 +52,20 @@ class CommandOutput(ctk.CTkFrame):
         self.device_tabs.clear()
 
         if not results:
+            # Re-add placeholder tab
+            placeholder_tab = self.tabview.add("Output")
+            self.placeholder = ctk.CTkLabel(
+                placeholder_tab, text="Generate commands to see output",
+                text_color="gray", font=("Arial", 12)
+            )
             self.placeholder.pack(expand=True)
             return
 
-        self.placeholder.pack_forget()
+        # Remove placeholder if it exists
+        try:
+            self.tabview.delete("Output")
+        except ValueError:
+            pass
 
         # Create tab for each device
         for device_name, commands in results.items():
@@ -85,6 +96,12 @@ class CommandOutput(ctk.CTkFrame):
         for tab_name in list(self.device_tabs.keys()):
             self.tabview.delete(tab_name)
         self.device_tabs.clear()
+        # Add back placeholder
+        placeholder_tab = self.tabview.add("Output")
+        self.placeholder = ctk.CTkLabel(
+            placeholder_tab, text="Generate commands to see output",
+            text_color="gray", font=("Arial", 12)
+        )
         self.placeholder.pack(expand=True)
 
     def _copy_all(self):
