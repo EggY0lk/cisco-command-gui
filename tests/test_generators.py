@@ -203,6 +203,119 @@ class TestSwitchGenerator:
         assert "interface Vlan10" in commands
         assert any("ip address 192.168.10.1 0.0.0.255" in cmd for cmd in commands)
 
+    def test_ssh_config(self):
+        from cisco_gui.models.topology import SSHConfig
+
+        config = DeviceConfig(
+            hostname="Switch1", ssh_config=SSHConfig(username="admin", password="cisco")
+        )
+        commands = self.generator.generate(config)
+        assert "ip domain-name local" in commands
+        assert "crypto key generate rsa modulus 2048" in commands
+        assert "ip ssh version 2" in commands
+        assert "username admin privilege 15 secret cisco" in commands
+
+    def test_static_routing(self):
+        config = DeviceConfig(
+            hostname="Switch1",
+            routing=[
+                RoutingProtocol(type="static", networks=["0.0.0.0/0"], next_hop="192.168.1.254")
+            ],
+        )
+        commands = self.generator.generate(config)
+        assert any("ip route 0.0.0.0 255.255.255.255 192.168.1.254" in cmd for cmd in commands)
+
+    def test_ospf_routing(self):
+        config = DeviceConfig(
+            hostname="Switch1",
+            routing=[
+                RoutingProtocol(
+                    type="ospf", networks=["192.168.1.0/24", "10.0.0.0/8"], process_id=1
+                )
+            ],
+        )
+        commands = self.generator.generate(config)
+        assert "router ospf 1" in commands
+        assert any("network 192.168.1.0 0.0.0.255 area 0" in cmd for cmd in commands)
+        assert any("network 10.0.0.0 0.255.255.255 area 0" in cmd for cmd in commands)
+
+    def test_eigrp_routing(self):
+        config = DeviceConfig(
+            hostname="Switch1",
+            routing=[RoutingProtocol(type="eigrp", networks=["10.0.0.0/8"], process_id=100)],
+        )
+        commands = self.generator.generate(config)
+        assert "router eigrp 100" in commands
+        assert any("network 10.0.0.0 0.255.255.255" in cmd for cmd in commands)
+        assert any("no auto-summary" in cmd for cmd in commands)
+
+    def test_rip_routing(self):
+        config = DeviceConfig(
+            hostname="Switch1", routing=[RoutingProtocol(type="rip", networks=["192.168.1.0/24"])]
+        )
+        commands = self.generator.generate(config)
+        assert "router rip" in commands
+        assert any("version 2" in cmd for cmd in commands)
+        assert any("network 192.168.1.0" in cmd for cmd in commands)
+
+    def test_port_security_on_access_interface(self):
+        from cisco_gui.models.topology import PortSecurityConfig
+
+        config = DeviceConfig(
+            hostname="Switch1",
+            interfaces=[Interface(name="FastEthernet0/1", mode=InterfaceMode.ACCESS, vlan=10)],
+            port_security=PortSecurityConfig(
+                enabled=True,
+                max_mac_addresses=2,
+                violation_mode="restrict",
+                mac_addresses=["00:11:22:33:44:55"],
+            ),
+        )
+        commands = self.generator.generate(config)
+        # Should have port security commands on the access interface
+        assert any("switchport port-security" in cmd for cmd in commands)
+        assert any("switchport port-security maximum 2" in cmd for cmd in commands)
+        assert any("switchport port-security violation restrict" in cmd for cmd in commands)
+        assert any(
+            "switchport port-security mac-address 00:11:22:33:44:55" in cmd for cmd in commands
+        )
+
+    def test_port_security_not_on_trunk_interface(self):
+        from cisco_gui.models.topology import PortSecurityConfig
+
+        config = DeviceConfig(
+            hostname="Switch1",
+            interfaces=[
+                Interface(
+                    name="GigabitEthernet0/1",
+                    mode=InterfaceMode.TRUNK,
+                    trunk_allowed_vlans=[10, 20],
+                )
+            ],
+            port_security=PortSecurityConfig(enabled=True, max_mac_addresses=2),
+        )
+        commands = self.generator.generate(config)
+        # Should NOT have port security commands on trunk interfaces
+        assert not any("switchport port-security" in cmd for cmd in commands)
+
+    def test_hardening_called_only_once(self):
+        from cisco_gui.models.topology import DeviceHardeningConfig
+
+        config = DeviceConfig(
+            hostname="Switch1",
+            hardening=DeviceHardeningConfig(banner_motd="Authorized access only"),
+        )
+        commands = self.generator.generate(config)
+        # Hardening should only be called once - check banner appears once
+        banner_count = sum(1 for cmd in commands if "banner motd #Authorized access only#" in cmd)
+        assert banner_count == 1
+
+    def test_end_and_write_memory(self):
+        config = DeviceConfig(hostname="Switch1")
+        commands = self.generator.generate(config)
+        assert "end" in commands
+        assert "write memory" in commands
+
 
 class TestCommonHelpers:
     def test_format_ip_cidr(self):
