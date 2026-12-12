@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_serializer, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 
 class DeviceType(str, Enum):
@@ -37,12 +37,12 @@ class Position:
     x: float
     y: float
 
-    def to_dict(self) -> Dict[str, float]:
+    def to_dict(self) -> dict[str, float]:
         """Convert to dictionary for JSON serialization."""
         return {"x": self.x, "y": self.y}
 
     @classmethod
-    def from_dict(cls, data: Dict[str, float]) -> Position:
+    def from_dict(cls, data: dict[str, float]) -> Position:
         """Create Position from dictionary."""
         return cls(x=data["x"], y=data["y"])
 
@@ -51,17 +51,15 @@ class Interface(BaseModel):
     """Network interface configuration."""
 
     name: str = Field(..., description="Interface name (e.g., GigabitEthernet0/0)")
-    ip_address: Optional[str] = Field(
+    ip_address: str | None = Field(
         None, description="IP address in CIDR notation (e.g., 192.168.1.1/24)"
     )
-    vlan: Optional[int] = Field(None, description="Access VLAN ID", ge=1, le=4094)
-    trunk_allowed_vlans: List[int] = Field(
+    vlan: int | None = Field(None, description="Access VLAN ID", ge=1, le=4094)
+    trunk_allowed_vlans: list[int] = Field(
         default_factory=list, description="Allowed VLANs on trunk interface"
     )
-    mode: InterfaceMode = Field(
-        default=InterfaceMode.ROUTED, description="Interface mode"
-    )
-    description: Optional[str] = Field(None, description="Interface description")
+    mode: InterfaceMode = Field(default=InterfaceMode.ROUTED, description="Interface mode")
+    description: str | None = Field(None, description="Interface description")
 
     @model_validator(mode="after")
     def validate_vlan_consistency(self) -> Interface:
@@ -70,7 +68,9 @@ class Interface(BaseModel):
             raise ValueError("Access interfaces cannot have trunk_allowed_vlans")
         if self.mode == InterfaceMode.TRUNK and self.vlan is not None:
             raise ValueError("Trunk interfaces use trunk_allowed_vlans, not vlan")
-        if self.mode == InterfaceMode.ROUTED and (self.vlan is not None or self.trunk_allowed_vlans):
+        if self.mode == InterfaceMode.ROUTED and (
+            self.vlan is not None or self.trunk_allowed_vlans
+        ):
             raise ValueError("Routed interfaces cannot have VLAN settings")
         return self
 
@@ -80,7 +80,7 @@ class VLAN(BaseModel):
 
     id: int = Field(..., description="VLAN ID", ge=1, le=4094)
     name: str = Field(..., description="VLAN name", min_length=1, max_length=32)
-    interfaces: List[str] = Field(
+    interfaces: list[str] = Field(
         default_factory=list, description="Interface names assigned to this VLAN"
     )
 
@@ -91,15 +91,11 @@ class RoutingProtocol(BaseModel):
     type: Literal["static", "ospf", "eigrp", "rip"] = Field(
         ..., description="Routing protocol type"
     )
-    networks: List[str] = Field(
+    networks: list[str] = Field(
         default_factory=list, description="Network statements for dynamic routing"
     )
-    process_id: Optional[int] = Field(
-        None, description="Process ID for OSPF/EIGRP", ge=1, le=65535
-    )
-    next_hop: Optional[str] = Field(
-        None, description="Next-hop IP for static routes"
-    )
+    process_id: int | None = Field(None, description="Process ID for OSPF/EIGRP", ge=1, le=65535)
+    next_hop: str | None = Field(None, description="Next-hop IP for static routes")
 
     @model_validator(mode="after")
     def validate_process_id(self) -> RoutingProtocol:
@@ -118,8 +114,8 @@ class SSHConfig(BaseModel):
 
     enabled: bool = True
     username: str = Field(..., min_length=1)
-    password: Optional[str] = Field(None, description="SSH password (optional if key-based)")
-    key_path: Optional[str] = Field(None, description="Path to SSH private key")
+    password: str | None = Field(None, description="SSH password (optional if key-based)")
+    key_path: str | None = Field(None, description="Path to SSH private key")
     port: int = Field(default=22, ge=1, le=65535)
     version: int = Field(default=2, description="SSH version (1 or 2)")
     domain_name: str = Field(default="local", description="Domain name for crypto keys")
@@ -131,22 +127,26 @@ class DHCPPool(BaseModel):
 
     name: str = Field(..., min_length=1)
     network: str = Field(..., description="Network in CIDR notation (e.g., 192.168.1.0/24)")
-    default_router: Optional[str] = Field(None, description="Default gateway IP")
-    dns_servers: List[str] = Field(default_factory=list, description="DNS server IPs")
+    default_router: str | None = Field(None, description="Default gateway IP")
+    dns_servers: list[str] = Field(default_factory=list, description="DNS server IPs")
     lease_days: int = Field(default=1, ge=0, le=365)
-    excluded_addresses: List[str] = Field(default_factory=list, description="Excluded IP ranges")
+    excluded_addresses: list[str] = Field(default_factory=list, description="Excluded IP ranges")
 
 
 class NATConfig(BaseModel):
     """NAT/PAT configuration."""
 
-    inside_interfaces: List[str] = Field(default_factory=list, description="Inside (private) interfaces")
-    outside_interfaces: List[str] = Field(default_factory=list, description="Outside (public) interfaces")
-    static_mappings: List[Dict[str, str]] = Field(
+    inside_interfaces: list[str] = Field(
+        default_factory=list, description="Inside (private) interfaces"
+    )
+    outside_interfaces: list[str] = Field(
+        default_factory=list, description="Outside (public) interfaces"
+    )
+    static_mappings: list[dict[str, str]] = Field(
         default_factory=list, description="Static NAT mappings {inside_ip: outside_ip}"
     )
-    pat_interface: Optional[str] = Field(None, description="Interface for PAT (overload)")
-    access_list: Optional[str] = Field(None, description="ACL for NAT traffic")
+    pat_interface: str | None = Field(None, description="Interface for PAT (overload)")
+    access_list: str | None = Field(None, description="ACL for NAT traffic")
 
 
 class ACLRule(BaseModel):
@@ -154,10 +154,14 @@ class ACLRule(BaseModel):
 
     action: Literal["permit", "deny"] = Field(..., description="Permit or deny")
     protocol: Literal["ip", "tcp", "udp", "icmp"] = Field(default="ip")
-    source: str = Field(default="any", description="Source IP/network (e.g., 192.168.1.0/24 or any)")
-    source_port: Optional[str] = Field(None, description="Source port/range (e.g., eq 80, range 1024 65535)")
+    source: str = Field(
+        default="any", description="Source IP/network (e.g., 192.168.1.0/24 or any)"
+    )
+    source_port: str | None = Field(
+        None, description="Source port/range (e.g., eq 80, range 1024 65535)"
+    )
     destination: str = Field(default="any", description="Destination IP/network")
-    destination_port: Optional[str] = Field(None, description="Destination port/range")
+    destination_port: str | None = Field(None, description="Destination port/range")
     log: bool = Field(default=False, description="Log matches")
 
 
@@ -166,8 +170,10 @@ class ACL(BaseModel):
 
     name: str = Field(..., min_length=1, description="ACL name or number")
     type: Literal["standard", "extended"] = Field(default="extended")
-    rules: List[ACLRule] = Field(default_factory=list)
-    applied_interfaces: List[str] = Field(default_factory=list, description="Interfaces where ACL is applied")
+    rules: list[ACLRule] = Field(default_factory=list)
+    applied_interfaces: list[str] = Field(
+        default_factory=list, description="Interfaces where ACL is applied"
+    )
     direction: Literal["in", "out"] = Field(default="in")
 
 
@@ -177,7 +183,9 @@ class PortSecurityConfig(BaseModel):
     enabled: bool = False
     max_mac_addresses: int = Field(default=1, ge=1, le=1024)
     violation_mode: Literal["protect", "restrict", "shutdown"] = Field(default="shutdown")
-    mac_addresses: List[str] = Field(default_factory=list, description="Sticky/static MAC addresses")
+    mac_addresses: list[str] = Field(
+        default_factory=list, description="Sticky/static MAC addresses"
+    )
     aging_time: int = Field(default=0, description="Aging time in minutes (0 = no aging)")
     aging_type: Literal["absolute", "inactivity"] = Field(default="absolute")
 
@@ -190,8 +198,8 @@ class STPConfig(BaseModel):
     hello_time: int = Field(default=2, ge=1, le=10)
     forward_delay: int = Field(default=15, ge=4, le=30)
     max_age: int = Field(default=20, ge=6, le=40)
-    portfast_interfaces: List[str] = Field(default_factory=list)
-    bpduguard_interfaces: List[str] = Field(default_factory=list)
+    portfast_interfaces: list[str] = Field(default_factory=list)
+    bpduguard_interfaces: list[str] = Field(default_factory=list)
 
 
 class EtherChannelConfig(BaseModel):
@@ -200,8 +208,10 @@ class EtherChannelConfig(BaseModel):
     group_number: int = Field(..., ge=1, le=48)
     protocol: Literal["lacp", "pagp", "on"] = Field(default="lacp")
     mode: Literal["active", "passive", "desirable", "auto", "on"] = Field(default="active")
-    member_interfaces: List[str] = Field(default_factory=list)
-    load_balance: Literal["src-mac", "dst-mac", "src-dst-mac", "src-ip", "dst-ip", "src-dst-ip"] = Field(default="src-dst-mac")
+    member_interfaces: list[str] = Field(default_factory=list)
+    load_balance: Literal["src-mac", "dst-mac", "src-dst-mac", "src-ip", "dst-ip", "src-dst-ip"] = (
+        Field(default="src-dst-mac")
+    )
 
 
 class HSRPConfig(BaseModel):
@@ -212,46 +222,50 @@ class HSRPConfig(BaseModel):
     virtual_ip: str = Field(..., description="Virtual IP address")
     priority: int = Field(default=100, ge=1, le=255)
     preempt: bool = Field(default=True)
-    authentication: Optional[str] = Field(None, description="Authentication string")
-    timers: Optional[Dict[str, int]] = Field(None, description="Hello/hold timers {hello: x, hold: y}")
+    authentication: str | None = Field(None, description="Authentication string")
+    timers: dict[str, int] | None = Field(None, description="Hello/hold timers {hello: x, hold: y}")
     interface: str = Field(..., description="Interface for HSRP")
 
 
 class DeviceHardeningConfig(BaseModel):
     """Device security hardening configuration."""
 
-    banner_motd: Optional[str] = Field(None, description="Message of the Day banner")
-    banner_login: Optional[str] = Field(None, description="Login banner")
-    banner_exec: Optional[str] = Field(None, description="Exec banner")
-    password_encryption: bool = Field(default=True, description="Enable password encryption (service password-encryption)")
+    banner_motd: str | None = Field(None, description="Message of the Day banner")
+    banner_login: str | None = Field(None, description="Login banner")
+    banner_exec: str | None = Field(None, description="Exec banner")
+    password_encryption: bool = Field(
+        default=True, description="Enable password encryption (service password-encryption)"
+    )
     exec_timeout: int = Field(default=10, description="Exec timeout in minutes")
-    login_block_for: int = Field(default=120, description="Login block duration in seconds after failed attempts")
+    login_block_for: int = Field(
+        default=120, description="Login block duration in seconds after failed attempts"
+    )
     login_attempts: int = Field(default=3, description="Max failed login attempts before blocking")
-    logging_host: Optional[str] = Field(None, description="Syslog server IP")
-    logging_trap: Optional[str] = Field(None, description="Logging severity level")
-    ntp_server: Optional[str] = Field(None, description="NTP server IP")
-    snmp_community: Optional[str] = Field(None, description="SNMP community string")
-    snmp_location: Optional[str] = Field(None, description="SNMP location")
-    snmp_contact: Optional[str] = Field(None, description="SNMP contact")
+    logging_host: str | None = Field(None, description="Syslog server IP")
+    logging_trap: str | None = Field(None, description="Logging severity level")
+    ntp_server: str | None = Field(None, description="NTP server IP")
+    snmp_community: str | None = Field(None, description="SNMP community string")
+    snmp_location: str | None = Field(None, description="SNMP location")
+    snmp_contact: str | None = Field(None, description="SNMP contact")
 
 
 class DeviceConfig(BaseModel):
     """Complete device configuration."""
 
     hostname: str = Field(..., min_length=1, max_length=64)
-    interfaces: List[Interface] = Field(default_factory=list)
-    vlans: List[VLAN] = Field(default_factory=list)
-    routing: List[RoutingProtocol] = Field(default_factory=list)
-    enable_password: Optional[str] = Field(None, description="Enable secret password")
-    ssh_config: Optional[SSHConfig] = None
-    dhcp_pools: List[DHCPPool] = Field(default_factory=list)
-    nat_config: Optional[NATConfig] = None
-    acls: List[ACL] = Field(default_factory=list)
-    port_security: Optional[PortSecurityConfig] = None
-    stp_config: Optional[STPConfig] = None
-    etherchannels: List[EtherChannelConfig] = Field(default_factory=list)
-    hsrp_configs: List[HSRPConfig] = Field(default_factory=list)
-    hardening: Optional[DeviceHardeningConfig] = None
+    interfaces: list[Interface] = Field(default_factory=list)
+    vlans: list[VLAN] = Field(default_factory=list)
+    routing: list[RoutingProtocol] = Field(default_factory=list)
+    enable_password: str | None = Field(None, description="Enable secret password")
+    ssh_config: SSHConfig | None = None
+    dhcp_pools: list[DHCPPool] = Field(default_factory=list)
+    nat_config: NATConfig | None = None
+    acls: list[ACL] = Field(default_factory=list)
+    port_security: PortSecurityConfig | None = None
+    stp_config: STPConfig | None = None
+    etherchannels: list[EtherChannelConfig] = Field(default_factory=list)
+    hsrp_configs: list[HSRPConfig] = Field(default_factory=list)
+    hardening: DeviceHardeningConfig | None = None
 
     @model_validator(mode="after")
     def validate_unique_interface_names(self) -> DeviceConfig:
@@ -318,8 +332,9 @@ class Connection(BaseModel):
 class Topology(BaseModel):
     """Complete network topology."""
 
-    devices: List[Device] = Field(default_factory=list)
-    connections: List[Connection] = Field(default_factory=list)
+    devices: list[Device] = Field(default_factory=list)
+    connections: list[Connection] = Field(default_factory=list)
+    ui_state: dict = Field(default_factory=dict, description="UI state: panel widths, accordion states, zoom, pan")
 
     def model_dump_json(self, **kwargs: Any) -> str:
         """Serialize to JSON with Position handling."""
@@ -343,14 +358,14 @@ class Topology(BaseModel):
                 device_data["position"] = Position.from_dict(device_data["position"])
         return cls.model_validate(data, **kwargs)
 
-    def get_device(self, device_id: str) -> Optional[Device]:
+    def get_device(self, device_id: str) -> Device | None:
         """Get device by ID."""
         for device in self.devices:
             if device.id == device_id:
                 return device
         return None
 
-    def get_connections_for_device(self, device_id: str) -> List[Connection]:
+    def get_connections_for_device(self, device_id: str) -> list[Connection]:
         """Get all connections for a device."""
         return [
             conn

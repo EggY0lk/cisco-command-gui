@@ -1,32 +1,41 @@
 """Main application window."""
 
-import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
-import customtkinter as ctk
 import json
+import tkinter as tk
 import uuid
-from typing import Optional, Dict, List
+from tkinter import filedialog, messagebox
 
-from cisco_gui.models.topology import (
-    Topology, Device, DeviceConfig, DeviceType, Interface,
-    InterfaceMode, VLAN, RoutingProtocol, Position, Connection
-)
+import customtkinter as ctk
+
 from cisco_gui.generators.router import RouterGenerator
 from cisco_gui.generators.switch import SwitchGenerator
 from cisco_gui.gui.canvas import TopologyCanvas
-from cisco_gui.gui.config_panel import ConfigPanel
 from cisco_gui.gui.command_output import CommandOutput
-
+from cisco_gui.gui.config_panel import ConfigPanel
+from cisco_gui.models.topology import (
+    Connection,
+    Device,
+    DeviceConfig,
+    DeviceType,
+    Position,
+    Topology,
+)
 
 ctk.set_appearance_mode("dark")
-ctk.set_default_color_theme("blue")
+ctk.set_default_color_theme("cisco_gui/assets/tokyo_night.json")
 
 
 class InterfaceSelectionDialog(ctk.CTkToplevel):
     """Dialog for selecting interfaces when connecting two devices."""
 
-    def __init__(self, parent, from_device: Device, to_device: Device,
-                 from_interfaces: List[str], to_interfaces: List[str]):
+    def __init__(
+        self,
+        parent,
+        from_device: Device,
+        to_device: Device,
+        from_interfaces: list[str],
+        to_interfaces: list[str],
+    ):
         super().__init__(parent)
         self.title("Select Interfaces to Connect")
         self.geometry("450x350")
@@ -44,14 +53,22 @@ class InterfaceSelectionDialog(ctk.CTkToplevel):
 
         self._setup_ui(from_device, to_device, from_interfaces, to_interfaces)
 
-    def _setup_ui(self, from_device: Device, to_device: Device,
-                  from_interfaces: List[str], to_interfaces: List[str]):
+    def _setup_ui(
+        self,
+        from_device: Device,
+        to_device: Device,
+        from_interfaces: list[str],
+        to_interfaces: list[str],
+    ):
         # From device
         from_frame = ctk.CTkFrame(self)
         from_frame.pack(fill="x", padx=20, pady=15)
 
-        ctk.CTkLabel(from_frame, text=f"From: {from_device.name} ({from_device.type.value})",
-                     font=("Arial", 12, "bold")).pack(anchor="w", padx=10, pady=5)
+        ctk.CTkLabel(
+            from_frame,
+            text=f"From: {from_device.name} ({from_device.type.value})",
+            font=("Arial", 12, "bold"),
+        ).pack(anchor="w", padx=10, pady=5)
 
         ctk.CTkLabel(from_frame, text="Select Interface:").pack(anchor="w", padx=10, pady=(5, 0))
         self.from_combo = ctk.CTkComboBox(from_frame, values=from_interfaces, width=300)
@@ -63,8 +80,11 @@ class InterfaceSelectionDialog(ctk.CTkToplevel):
         to_frame = ctk.CTkFrame(self)
         to_frame.pack(fill="x", padx=20, pady=15)
 
-        ctk.CTkLabel(to_frame, text=f"To: {to_device.name} ({to_device.type.value})",
-                     font=("Arial", 12, "bold")).pack(anchor="w", padx=10, pady=5)
+        ctk.CTkLabel(
+            to_frame,
+            text=f"To: {to_device.name} ({to_device.type.value})",
+            font=("Arial", 12, "bold"),
+        ).pack(anchor="w", padx=10, pady=5)
 
         ctk.CTkLabel(to_frame, text="Select Interface:").pack(anchor="w", padx=10, pady=(5, 0))
         self.to_combo = ctk.CTkComboBox(to_frame, values=to_interfaces, width=300)
@@ -76,10 +96,12 @@ class InterfaceSelectionDialog(ctk.CTkToplevel):
         btn_frame = ctk.CTkFrame(self)
         btn_frame.pack(fill="x", padx=20, pady=20)
 
-        ctk.CTkButton(btn_frame, text="Connect", width=100,
-                      command=self._on_connect).pack(side="right", padx=10)
-        ctk.CTkButton(btn_frame, text="Cancel", width=100,
-                      command=self._on_cancel).pack(side="right", padx=10)
+        ctk.CTkButton(btn_frame, text="Connect", width=100, command=self._on_connect).pack(
+            side="right", padx=10
+        )
+        ctk.CTkButton(btn_frame, text="Cancel", width=100, command=self._on_cancel).pack(
+            side="right", padx=10
+        )
 
     def _on_connect(self):
         from_iface = self.from_combo.get()
@@ -104,9 +126,9 @@ class CiscoGUI(ctk.CTk):
         self.minsize(1000, 700)
 
         self.topology = Topology()
-        self.selected_device: Optional[Device] = None
-        self.connecting_from: Optional[Device] = None
-        self.connecting_interface: Optional[str] = None
+        self.selected_device: Device | None = None
+        self.connecting_from: Device | None = None
+        self.connecting_interface: str | None = None
 
         # Generators
         self.generators = {
@@ -130,7 +152,9 @@ class CiscoGUI(ctk.CTk):
         device_frame = ctk.CTkFrame(self.toolbar)
         device_frame.pack(side="left", padx=10, pady=5)
 
-        ctk.CTkLabel(device_frame, text="Devices:", font=("Arial", 12, "bold")).pack(side="left", padx=5)
+        ctk.CTkLabel(device_frame, text="Devices:", font=("Arial", 12, "bold")).pack(
+            side="left", padx=5
+        )
 
         for dtype, label in [
             (DeviceType.ROUTER, "Router"),
@@ -139,8 +163,7 @@ class CiscoGUI(ctk.CTk):
             (DeviceType.FIREWALL, "Firewall"),
         ]:
             btn = ctk.CTkButton(
-                device_frame, text=label, width=80,
-                command=lambda dt=dtype: self._add_device(dt)
+                device_frame, text=label, width=80, command=lambda dt=dtype: self._add_device(dt)
             )
             btn.pack(side="left", padx=2)
 
@@ -149,24 +172,30 @@ class CiscoGUI(ctk.CTk):
         tool_frame.pack(side="left", padx=20, pady=5)
 
         self.connect_btn = ctk.CTkButton(
-            tool_frame, text="Connect Devices", width=120,
-            command=self._toggle_connect_mode
+            tool_frame, text="Connect Devices", width=120, command=self._toggle_connect_mode
         )
         self.connect_btn.pack(side="left", padx=5)
 
         ctk.CTkButton(
-            tool_frame, text="Generate Commands", width=140,
-            command=self._generate_commands
+            tool_frame, text="Generate Commands", width=140, command=self._generate_commands
         ).pack(side="left", padx=5)
 
         # File operations
         file_frame = ctk.CTkFrame(self.toolbar)
         file_frame.pack(side="right", padx=10, pady=5)
 
-        ctk.CTkButton(file_frame, text="New", width=60, command=self._new_topology).pack(side="left", padx=2)
-        ctk.CTkButton(file_frame, text="Open", width=60, command=self._load_topology).pack(side="left", padx=2)
-        ctk.CTkButton(file_frame, text="Save", width=60, command=self._save_topology).pack(side="left", padx=2)
-        ctk.CTkButton(file_frame, text="Export", width=70, command=self._export_commands).pack(side="left", padx=2)
+        ctk.CTkButton(file_frame, text="New", width=60, command=self._new_topology).pack(
+            side="left", padx=2
+        )
+        ctk.CTkButton(file_frame, text="Open", width=60, command=self._load_topology).pack(
+            side="left", padx=2
+        )
+        ctk.CTkButton(file_frame, text="Save", width=60, command=self._save_topology).pack(
+            side="left", padx=2
+        )
+        ctk.CTkButton(file_frame, text="Export", width=70, command=self._export_commands).pack(
+            side="left", padx=2
+        )
 
         # Main content area
         content = ctk.CTkFrame(self)
@@ -256,7 +285,9 @@ class CiscoGUI(ctk.CTk):
             return
 
         # Show interface selection dialog
-        dialog = InterfaceSelectionDialog(self, from_device, to_device, from_interfaces, to_interfaces)
+        dialog = InterfaceSelectionDialog(
+            self, from_device, to_device, from_interfaces, to_interfaces
+        )
         self.wait_window(dialog)
 
         if dialog.result:
@@ -271,9 +302,11 @@ class CiscoGUI(ctk.CTk):
 
             self.topology.connections.append(connection)
             self.canvas.draw_connection(connection)
-            self.status_var.set(f"Connected {from_device.name}:{from_iface} <-> {to_device.name}:{to_iface}")
+            self.status_var.set(
+                f"Connected {from_device.name}:{from_iface} <-> {to_device.name}:{to_iface}"
+            )
 
-    def _get_available_interfaces(self, device: Device) -> List[str]:
+    def _get_available_interfaces(self, device: Device) -> list[str]:
         """Get list of available (unused) interfaces for a device."""
         used = set()
         for conn in self.topology.connections:
@@ -300,7 +333,7 @@ class CiscoGUI(ctk.CTk):
                     available.append(name)
         return available
 
-    def _get_next_interface(self, device: Device) -> Optional[str]:
+    def _get_next_interface(self, device: Device) -> str | None:
         """Get next available interface name for a device (legacy fallback)."""
         available = self._get_available_interfaces(device)
         return available[0] if available else None
@@ -316,11 +349,15 @@ class CiscoGUI(ctk.CTk):
         if self.selected_device:
             # Remove connections first
             self.topology.connections = [
-                c for c in self.topology.connections
-                if c.from_device != self.selected_device.id and c.to_device != self.selected_device.id
+                c
+                for c in self.topology.connections
+                if c.from_device != self.selected_device.id
+                and c.to_device != self.selected_device.id
             ]
             # Remove device
-            self.topology.devices = [d for d in self.topology.devices if d.id != self.selected_device.id]
+            self.topology.devices = [
+                d for d in self.topology.devices if d.id != self.selected_device.id
+            ]
             self.canvas.redraw()
             self.config_panel.clear()
             self.selected_device = None
@@ -358,7 +395,7 @@ class CiscoGUI(ctk.CTk):
         filepath = filedialog.asksaveasfilename(
             defaultextension=".json",
             filetypes=[("JSON files", "*.json"), ("All files", "*.*")],
-            title="Save Topology"
+            title="Save Topology",
         )
         if filepath:
             try:
@@ -372,12 +409,11 @@ class CiscoGUI(ctk.CTk):
     def _load_topology(self):
         """Load topology from JSON file."""
         filepath = filedialog.askopenfilename(
-            filetypes=[("JSON files", "*.json"), ("All files", "*.*")],
-            title="Load Topology"
+            filetypes=[("JSON files", "*.json"), ("All files", "*.*")], title="Load Topology"
         )
         if filepath:
             try:
-                with open(filepath, "r") as f:
+                with open(filepath) as f:
                     data = json.load(f)
                 self.topology = Topology.model_validate(data)
                 self.canvas.redraw()
