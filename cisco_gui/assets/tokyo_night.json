@@ -266,6 +266,16 @@
       "#c0caf5"
     ]
   },
+  "DropdownMenu": {
+    "fg_color": ["#16161e", "#16161e"],
+    "hover_color": ["#292e42", "#292e42"],
+    "text_color": ["#c0caf5", "#c0caf5"],
+    "text_color_disabled": ["#565f89", "#565f89"],
+    "border_color": ["#292e42", "#292e42"],
+    "separator_color": ["#292e42", "#292e42"],
+    "corner_radius": 6,
+    "border_width": 1
+  },
   "CTkScrollbar": {
     "corner_radius": 6,
     "border_spacing": 4,
@@ -372,7 +382,9 @@
     "text_color_disabled": [
       "#565f89",
       "#565f89"
-    ]
+    ],
+    "scrollbar_button_color": ["#565f89", "#565f89"],
+    "scrollbar_button_hover_color": ["#7aa2f7", "#7aa2f7"]
   },
   "CTkFont": {
     "family": [
