@@ -1,8 +1,8 @@
 """Command output panel with tabs for each device."""
 
+import contextlib
+
 import customtkinter as ctk
-import tkinter as tk
-from typing import Dict, List, Optional
 
 
 class CommandOutput(ctk.CTkFrame):
@@ -11,7 +11,7 @@ class CommandOutput(ctk.CTkFrame):
     def __init__(self, parent):
         super().__init__(parent, height=250)
         self.pack_propagate(False)
-        self.results: Dict[str, List[str]] = {}
+        self.results: dict[str, list[str]] = {}
 
         self._setup_ui()
 
@@ -20,13 +20,15 @@ class CommandOutput(ctk.CTkFrame):
         header = ctk.CTkFrame(self)
         header.pack(fill="x", padx=5, pady=5)
 
-        ctk.CTkLabel(header, text="Generated Commands", font=("Arial", 14, "bold")).pack(side="left", padx=10)
+        ctk.CTkLabel(header, text="Generated Commands", font=("Arial", 14, "bold")).pack(
+            side="left", padx=10
+        )
 
         # Buttons
-        ctk.CTkButton(header, text="Copy All", width=80,
-                      command=self._copy_all).pack(side="right", padx=5)
-        ctk.CTkButton(header, text="Clear", width=60,
-                      command=self.clear).pack(side="right", padx=5)
+        ctk.CTkButton(header, text="Copy All", width=80, command=self._copy_all).pack(
+            side="right", padx=5
+        )
+        ctk.CTkButton(header, text="Clear", width=60, command=self.clear).pack(side="right", padx=5)
 
         # Tabview for devices
         self.tabview = ctk.CTkTabview(self)
@@ -35,14 +37,16 @@ class CommandOutput(ctk.CTkFrame):
         # Add initial empty tab with placeholder
         initial_tab = self.tabview.add("Output")
         self.placeholder = ctk.CTkLabel(
-            initial_tab, text="Generate commands to see output",
-            text_color="gray", font=("Arial", 12)
+            initial_tab,
+            text="Generate commands to see output",
+            text_color="gray",
+            font=("Arial", 12),
         )
         self.placeholder.pack(expand=True)
 
-        self.device_tabs: Dict[str, ctk.CTkTextbox] = {}
+        self.device_tabs: dict[str, ctk.CTkTextbox] = {}
 
-    def show_results(self, results: Dict[str, List[str]]):
+    def show_results(self, results: dict[str, list[str]]):
         """Display generated commands for each device."""
         self.results = results
 
@@ -55,25 +59,22 @@ class CommandOutput(ctk.CTkFrame):
             # Re-add placeholder tab
             placeholder_tab = self.tabview.add("Output")
             self.placeholder = ctk.CTkLabel(
-                placeholder_tab, text="Generate commands to see output",
-                text_color="gray", font=("Arial", 12)
+                placeholder_tab,
+                text="Generate commands to see output",
+                text_color="gray",
+                font=("Arial", 12),
             )
             self.placeholder.pack(expand=True)
             return
 
         # Remove placeholder if it exists
-        try:
+        with contextlib.suppress(ValueError):
             self.tabview.delete("Output")
-        except ValueError:
-            pass
 
         # Create tab for each device
         for device_name, commands in results.items():
             tab = self.tabview.add(device_name)
-            textbox = ctk.CTkTextbox(
-                tab, font=("Consolas", 10),
-                wrap="none"
-            )
+            textbox = ctk.CTkTextbox(tab, font=("Consolas", 10), wrap="none")
             textbox.pack(fill="both", expand=True, padx=5, pady=5)
 
             # Insert commands
@@ -86,7 +87,7 @@ class CommandOutput(ctk.CTkFrame):
         """Check if there are results to export."""
         return bool(self.results)
 
-    def get_results(self) -> Dict[str, List[str]]:
+    def get_results(self) -> dict[str, list[str]]:
         """Get current results."""
         return self.results
 
@@ -99,8 +100,10 @@ class CommandOutput(ctk.CTkFrame):
         # Add back placeholder
         placeholder_tab = self.tabview.add("Output")
         self.placeholder = ctk.CTkLabel(
-            placeholder_tab, text="Generate commands to see output",
-            text_color="gray", font=("Arial", 12)
+            placeholder_tab,
+            text="Generate commands to see output",
+            text_color="gray",
+            font=("Arial", 12),
         )
         self.placeholder.pack(expand=True)
 

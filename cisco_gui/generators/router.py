@@ -79,7 +79,9 @@ class RouterGenerator(CommandGenerator):
         if iface.mode == InterfaceMode.ROUTED and iface.ip_address is None:
             shutdown = True
         # For SVI (VLAN) interfaces, pass ip_address but not switchport mode
-        mode = None if is_svi else (iface.mode.value if iface.mode != InterfaceMode.ROUTED else None)
+        mode = (
+            None if is_svi else (iface.mode.value if iface.mode != InterfaceMode.ROUTED else None)
+        )
 
         return interface_config_lines(
             name=iface.name,
@@ -88,7 +90,9 @@ class RouterGenerator(CommandGenerator):
             shutdown=shutdown,
             mode=mode,
             access_vlan=iface.vlan if iface.mode == InterfaceMode.ACCESS else None,
-            trunk_allowed_vlans=iface.trunk_allowed_vlans if iface.mode == InterfaceMode.TRUNK else None,
+            trunk_allowed_vlans=iface.trunk_allowed_vlans
+            if iface.mode == InterfaceMode.TRUNK
+            else None,
         )
 
     def _gen_routing(self, routing: RoutingProtocol) -> list[str]:

@@ -39,12 +39,18 @@ class ResizablePane(ctk.CTkFrame):
     def _start_drag(self, event):
         self.dragging = True
         self.drag_start = event.x if self.orientation == "vertical" else event.y
-        self.start_width = self.winfo_width() if self.orientation == "vertical" else self.winfo_height()
+        self.start_width = (
+            self.winfo_width() if self.orientation == "vertical" else self.winfo_height()
+        )
 
     def _on_drag(self, event):
         if not self.dragging:
             return
-        delta = (event.x - self.drag_start) if self.orientation == "vertical" else (event.y - self.drag_start)
+        delta = (
+            (event.x - self.drag_start)
+            if self.orientation == "vertical"
+            else (event.y - self.drag_start)
+        )
         new_size = max(self.min_size, min(self.max_size, self.start_width + delta))
         if self.orientation == "vertical":
             self.configure(width=new_size)
@@ -70,9 +76,13 @@ class AccordionSection(ctk.CTkFrame):
         self.header.pack(fill="x", padx=8, pady=4)
 
         self.chevron = ctk.CTkButton(
-            self.header, text="▼" if expanded else "▶",
-            width=24, height=24, fg_color="transparent",
-            hover_color="#292e42", command=self._toggle
+            self.header,
+            text="▼" if expanded else "▶",
+            width=24,
+            height=24,
+            fg_color="transparent",
+            hover_color="#292e42",
+            command=self._toggle,
         )
         self.chevron.pack(side="left", padx=(0, 8))
 
@@ -102,4 +112,11 @@ class AccordionSection(ctk.CTkFrame):
             self._toggle()
 
 
-__all__ = ["CiscoGUI", "TopologyCanvas", "ConfigPanel", "CommandOutput", "ResizablePane", "AccordionSection"]
+__all__ = [
+    "CiscoGUI",
+    "TopologyCanvas",
+    "ConfigPanel",
+    "CommandOutput",
+    "ResizablePane",
+    "AccordionSection",
+]

@@ -3,6 +3,7 @@
 import json
 import tkinter as tk
 import uuid
+from pathlib import Path
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
@@ -400,7 +401,7 @@ class CiscoGUI(ctk.CTk):
         if filepath:
             try:
                 data = self.topology.model_dump()
-                with open(filepath, "w") as f:
+                with Path(filepath).open("w") as f:
                     json.dump(data, f, indent=2)
                 self.status_var.set(f"Saved to {filepath}")
             except Exception as e:
@@ -413,7 +414,7 @@ class CiscoGUI(ctk.CTk):
         )
         if filepath:
             try:
-                with open(filepath) as f:
+                with Path(filepath).open() as f:
                     data = json.load(f)
                 self.topology = Topology.model_validate(data)
                 self.canvas.redraw()
@@ -436,7 +437,7 @@ class CiscoGUI(ctk.CTk):
                 results = self.command_output.get_results()
                 for name, commands in results.items():
                     filepath = f"{directory}/{name}.txt"
-                    with open(filepath, "w") as f:
+                    with Path(filepath).open("w") as f:
                         f.write("!\n")
                         f.write(f"! Configuration for {name}\n")
                         f.write("!\n\n")

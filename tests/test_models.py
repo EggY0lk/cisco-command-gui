@@ -1,16 +1,15 @@
 """Tests for data models."""
 
-import pytest
 from cisco_gui.models.topology import (
+    VLAN,
+    Connection,
+    Device,
+    DeviceConfig,
     DeviceType,
+    Interface,
     InterfaceMode,
     Position,
-    Interface,
-    VLAN,
     RoutingProtocol,
-    DeviceConfig,
-    Device,
-    Connection,
     Topology,
 )
 
@@ -41,7 +40,9 @@ class TestInterface:
         assert iface.vlan == 10
 
     def test_interface_trunk_mode(self):
-        iface = Interface(name="GigabitEthernet0/1", mode=InterfaceMode.TRUNK, trunk_allowed_vlans=[10, 20, 30])
+        iface = Interface(
+            name="GigabitEthernet0/1", mode=InterfaceMode.TRUNK, trunk_allowed_vlans=[10, 20, 30]
+        )
         assert iface.mode == InterfaceMode.TRUNK
         assert iface.trunk_allowed_vlans == [10, 20, 30]
 
@@ -92,6 +93,7 @@ class TestDeviceConfig:
 
     def test_device_config_with_ssh(self):
         from cisco_gui.models.topology import SSHConfig
+
         ssh = SSHConfig(username="admin", password="cisco")
         config = DeviceConfig(hostname="Router1", ssh_config=ssh)
         assert config.ssh_config is not None

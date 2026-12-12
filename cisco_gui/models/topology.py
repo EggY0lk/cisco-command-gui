@@ -334,7 +334,9 @@ class Topology(BaseModel):
 
     devices: list[Device] = Field(default_factory=list)
     connections: list[Connection] = Field(default_factory=list)
-    ui_state: dict = Field(default_factory=dict, description="UI state: panel widths, accordion states, zoom, pan")
+    ui_state: dict = Field(
+        default_factory=dict, description="UI state: panel widths, accordion states, zoom, pan"
+    )
 
     def model_dump_json(self, **kwargs: Any) -> str:
         """Serialize to JSON with Position handling."""

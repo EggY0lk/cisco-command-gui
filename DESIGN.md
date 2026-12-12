@@ -181,39 +181,46 @@ from enum import Enum
 from typing import List, Optional, Dict
 from dataclasses import dataclass
 
+
 class DeviceType(str, Enum):
     ROUTER = "router"
     SWITCH = "switch"
     PC = "pc"
     FIREWALL = "firewall"
 
+
 class InterfaceMode(str, Enum):
     ACCESS = "access"
     TRUNK = "trunk"
     ROUTED = "routed"
+
 
 @dataclass
 class Position:
     x: float
     y: float
 
+
 class Interface(BaseModel):
     name: str
-    ip_address: Optional[str] = None      # CIDR notation
+    ip_address: Optional[str] = None  # CIDR notation
     vlan: Optional[int] = None
     trunk_allowed_vlans: List[int] = []
     mode: InterfaceMode = InterfaceMode.ROUTED
     description: Optional[str] = None
+
 
 class VLAN(BaseModel):
     id: int
     name: str
     interfaces: List[str] = []
 
+
 class RoutingProtocol(BaseModel):
     type: Literal["static", "ospf", "eigrp", "rip"]
     networks: List[str] = []
     process_id: Optional[int] = None
+
 
 class DeviceConfig(BaseModel):
     hostname: str
@@ -223,6 +230,7 @@ class DeviceConfig(BaseModel):
     enable_password: Optional[str] = None
     ssh_config: Optional[SSHConfig] = None
 
+
 class Device(BaseModel):
     id: str
     type: DeviceType
@@ -230,12 +238,14 @@ class Device(BaseModel):
     position: Position
     config: DeviceConfig
 
+
 class Connection(BaseModel):
     id: str
     from_device: str
     from_interface: str
     to_device: str
     to_interface: str
+
 
 class Topology(BaseModel):
     devices: List[Device] = []
@@ -249,9 +259,11 @@ from abc import ABC, abstractmethod
 from models.topology import DeviceConfig
 from typing import List
 
+
 class CommandGenerator(ABC):
     @abstractmethod
     def generate(self, config: DeviceConfig) -> List[str]: ...
+
 
 # generators/router.py
 class RouterGenerator(CommandGenerator):
@@ -263,6 +275,7 @@ class RouterGenerator(CommandGenerator):
             commands.extend(self._gen_routing(route))
         return commands
 
+
 # generators/switch.py
 class SwitchGenerator(CommandGenerator):
     def generate(self, config: DeviceConfig) -> List[str]:
@@ -272,6 +285,7 @@ class SwitchGenerator(CommandGenerator):
             commands.extend(self._gen_interface(iface))
         return commands
 
+
 # gui/app.py
 class CiscoGUI:
     def __init__(self):
@@ -280,7 +294,7 @@ class CiscoGUI:
             DeviceType.ROUTER: RouterGenerator(),
             DeviceType.SWITCH: SwitchGenerator(),
         }
-    
+
     def generate_all_commands(self) -> Dict[str, List[str]]:
         return {
             device.name: self.generators[device.type].generate(device.config)

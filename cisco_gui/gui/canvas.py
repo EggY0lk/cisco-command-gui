@@ -1,12 +1,10 @@
 """Topology canvas for device placement and connections."""
 
-import tkinter as tk
 from tkinter import Canvas
-from typing import Optional, Dict, List
+
 import customtkinter as ctk
 
-from cisco_gui.models.topology import Device, DeviceType, Connection, Position
-
+from cisco_gui.models.topology import Connection, Device, DeviceType, Position
 
 DEVICE_COLORS = {
     DeviceType.ROUTER: "#2E86C1",
@@ -31,8 +29,8 @@ class TopologyCanvas(ctk.CTkFrame):
     def __init__(self, parent, app):
         super().__init__(parent)
         self.app = app
-        self.device_widgets: Dict[str, DeviceWidget] = {}
-        self.connection_lines: List[int] = []
+        self.device_widgets: dict[str, DeviceWidget] = {}
+        self.connection_lines: list[int] = []
 
         # Canvas with scrollbars
         self.canvas_frame = ctk.CTkFrame(self)
@@ -62,7 +60,7 @@ class TopologyCanvas(ctk.CTkFrame):
         self.canvas.bind("<ButtonRelease-1>", self._on_release)
 
         # Drag state
-        self.drag_widget: Optional[DeviceWidget] = None
+        self.drag_widget: DeviceWidget | None = None
         self.drag_start_x = 0
         self.drag_start_y = 0
 
@@ -106,9 +104,7 @@ class TopologyCanvas(ctk.CTkFrame):
         x2, y2 = self._get_connection_point(to_widget, x1, y1)
 
         line_id = self.canvas.create_line(
-            x1, y1, x2, y2,
-            fill="#888888", width=2, dash=(5, 3),
-            tags=("connection", connection.id)
+            x1, y1, x2, y2, fill="#888888", width=2, dash=(5, 3), tags=("connection", connection.id)
         )
         self.connection_lines.append(line_id)
 
@@ -116,13 +112,17 @@ class TopologyCanvas(ctk.CTkFrame):
         mid_x = (x1 + x2) / 2
         mid_y = (y1 + y2) / 2
         self.canvas.create_text(
-            mid_x, mid_y - 10,
+            mid_x,
+            mid_y - 10,
             text=f"{connection.from_interface} — {connection.to_interface}",
-            fill="#aaaaaa", font=("Arial", 8),
-            tags=("connection", connection.id)
+            fill="#aaaaaa",
+            font=("Arial", 8),
+            tags=("connection", connection.id),
         )
 
-    def _get_connection_point(self, widget: 'DeviceWidget', target_x: float, target_y: float) -> tuple:
+    def _get_connection_point(
+        self, widget: "DeviceWidget", target_x: float, target_y: float
+    ) -> tuple:
         """Calculate connection point on device edge."""
         cx, cy = widget.get_center()
         hw = DEVICE_SIZE / 2
@@ -228,31 +228,44 @@ class DeviceWidget:
 
         # Main rectangle
         self.rect_id = self.canvas.create_rectangle(
-            self.x, self.y,
-            self.x + DEVICE_SIZE, self.y + DEVICE_SIZE,
-            fill=color, outline="#ffffff", width=2,
-            tags=("device", self.device.id)
+            self.x,
+            self.y,
+            self.x + DEVICE_SIZE,
+            self.y + DEVICE_SIZE,
+            fill=color,
+            outline="#ffffff",
+            width=2,
+            tags=("device", self.device.id),
         )
 
         # Icon
         self.icon_id = self.canvas.create_text(
-            self.x + DEVICE_SIZE // 2, self.y + 20,
-            text=icon, fill="white", font=("Arial", 24),
-            tags=("device", self.device.id)
+            self.x + DEVICE_SIZE // 2,
+            self.y + 20,
+            text=icon,
+            fill="white",
+            font=("Arial", 24),
+            tags=("device", self.device.id),
         )
 
         # Name
         self.name_id = self.canvas.create_text(
-            self.x + DEVICE_SIZE // 2, self.y + DEVICE_SIZE - 15,
-            text=self.device.name, fill="white", font=("Arial", 10, "bold"),
-            tags=("device", self.device.id)
+            self.x + DEVICE_SIZE // 2,
+            self.y + DEVICE_SIZE - 15,
+            text=self.device.name,
+            fill="white",
+            font=("Arial", 10, "bold"),
+            tags=("device", self.device.id),
         )
 
         # Type label
         self.type_id = self.canvas.create_text(
-            self.x + DEVICE_SIZE // 2, self.y + 45,
-            text=self.device.type.value.upper(), fill="#cccccc", font=("Arial", 8),
-            tags=("device", self.device.id)
+            self.x + DEVICE_SIZE // 2,
+            self.y + 45,
+            text=self.device.type.value.upper(),
+            fill="#cccccc",
+            font=("Arial", 8),
+            tags=("device", self.device.id),
         )
 
         # Bind events
@@ -310,8 +323,7 @@ class DeviceWidget:
 
     def contains_point(self, x: float, y: float) -> bool:
         """Check if point is inside widget."""
-        return (self.x <= x <= self.x + DEVICE_SIZE and
-                self.y <= y <= self.y + DEVICE_SIZE)
+        return self.x <= x <= self.x + DEVICE_SIZE and self.y <= y <= self.y + DEVICE_SIZE
 
     def set_selected(self, selected: bool):
         """Update selection visual state."""

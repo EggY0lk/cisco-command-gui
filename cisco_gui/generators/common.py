@@ -1,7 +1,6 @@
 """Shared command generation helpers."""
 
 import ipaddress
-from typing import List, Optional
 
 
 def indent(text: str, spaces: int = 1) -> str:
@@ -49,13 +48,13 @@ def format_network_cidr(network_cidr: str) -> tuple[str, str]:
 
 def interface_config_lines(
     name: str,
-    ip_address: Optional[str] = None,
-    description: Optional[str] = None,
+    ip_address: str | None = None,
+    description: str | None = None,
     shutdown: bool = False,
-    mode: Optional[str] = None,
-    access_vlan: Optional[int] = None,
-    trunk_allowed_vlans: Optional[List[int]] = None,
-) -> List[str]:
+    mode: str | None = None,
+    access_vlan: int | None = None,
+    trunk_allowed_vlans: list[int] | None = None,
+) -> list[str]:
     """Generate interface configuration commands.
 
     Args:

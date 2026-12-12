@@ -2,13 +2,22 @@
 
 import tkinter as tk
 from tkinter import ttk
+
 import customtkinter as ctk
-from typing import Optional, List
 
 from cisco_gui.models.topology import (
-    Device, DeviceConfig, Interface, InterfaceMode, VLAN, RoutingProtocol,
-    DHCPPool, NATConfig, ACL, ACLRule, PortSecurityConfig, STPConfig,
-    EtherChannelConfig, HSRPConfig, DeviceHardeningConfig
+    ACL,
+    VLAN,
+    Device,
+    DeviceHardeningConfig,
+    DHCPPool,
+    EtherChannelConfig,
+    HSRPConfig,
+    Interface,
+    InterfaceMode,
+    NATConfig,
+    RoutingProtocol,
+    STPConfig,
 )
 
 
@@ -19,15 +28,14 @@ class ConfigPanel(ctk.CTkFrame):
         super().__init__(parent, width=350)
         self.pack_propagate(False)
         self.app = app
-        self.current_device: Optional[Device] = None
+        self.current_device: Device | None = None
 
         self._setup_ui()
 
     def _setup_ui(self):
         # Title
         self.title_label = ctk.CTkLabel(
-            self, text="Device Configuration",
-            font=("Arial", 16, "bold")
+            self, text="Device Configuration", font=("Arial", 16, "bold")
         )
         self.title_label.pack(pady=10)
 
@@ -95,16 +103,21 @@ class ConfigPanel(ctk.CTkFrame):
         toolbar = ctk.CTkFrame(frame)
         toolbar.pack(fill="x", padx=5, pady=5)
 
-        ctk.CTkButton(toolbar, text="+ Add Interface", width=120,
-                      command=self._add_interface).pack(side="left", padx=5)
-        ctk.CTkButton(toolbar, text="− Remove", width=80,
-                      command=self._remove_interface).pack(side="left", padx=5)
+        ctk.CTkButton(toolbar, text="+ Add Interface", width=120, command=self._add_interface).pack(
+            side="left", padx=5
+        )
+        ctk.CTkButton(toolbar, text="− Remove", width=80, command=self._remove_interface).pack(
+            side="left", padx=5
+        )
 
         # Interface list
         self.interface_listbox = tk.Listbox(
-            frame, bg="#2b2b2b", fg="white",
-            selectbackground="#3B8ED0", activestyle="none",
-            font=("Consolas", 10)
+            frame,
+            bg="#2b2b2b",
+            fg="white",
+            selectbackground="#3B8ED0",
+            activestyle="none",
+            font=("Consolas", 10),
         )
         self.interface_listbox.pack(fill="both", expand=True, padx=5, pady=5)
         self.interface_listbox.bind("<<ListboxSelect>>", self._on_interface_select)
@@ -120,7 +133,9 @@ class ConfigPanel(ctk.CTkFrame):
         frame = self.iface_config
 
         # Name
-        ctk.CTkLabel(frame, text="Interface Name:").grid(row=0, column=0, sticky="w", padx=5, pady=2)
+        ctk.CTkLabel(frame, text="Interface Name:").grid(
+            row=0, column=0, sticky="w", padx=5, pady=2
+        )
         self.iface_name = ctk.CTkEntry(frame, placeholder_text="GigabitEthernet0/0")
         self.iface_name.grid(row=0, column=1, sticky="ew", padx=5, pady=2)
         self.iface_name.bind("<KeyRelease>", self._on_iface_change)
@@ -138,7 +153,9 @@ class ConfigPanel(ctk.CTkFrame):
         self.iface_mode.bind("<<ComboboxSelected>>", self._on_iface_change)
 
         # IP Address (for routed)
-        ctk.CTkLabel(frame, text="IP Address (CIDR):").grid(row=3, column=0, sticky="w", padx=5, pady=2)
+        ctk.CTkLabel(frame, text="IP Address (CIDR):").grid(
+            row=3, column=0, sticky="w", padx=5, pady=2
+        )
         self.iface_ip = ctk.CTkEntry(frame, placeholder_text="192.168.1.1/24")
         self.iface_ip.grid(row=3, column=1, sticky="ew", padx=5, pady=2)
         self.iface_ip.bind("<KeyRelease>", self._on_iface_change)
@@ -150,7 +167,9 @@ class ConfigPanel(ctk.CTkFrame):
         self.iface_access_vlan.bind("<KeyRelease>", self._on_iface_change)
 
         # Trunk Allowed VLANs
-        ctk.CTkLabel(frame, text="Trunk Allowed VLANs:").grid(row=5, column=0, sticky="w", padx=5, pady=2)
+        ctk.CTkLabel(frame, text="Trunk Allowed VLANs:").grid(
+            row=5, column=0, sticky="w", padx=5, pady=2
+        )
         self.iface_trunk_vlans = ctk.CTkEntry(frame, placeholder_text="10,20,30")
         self.iface_trunk_vlans.grid(row=5, column=1, sticky="ew", padx=5, pady=2)
         self.iface_trunk_vlans.bind("<KeyRelease>", self._on_iface_change)
@@ -163,10 +182,12 @@ class ConfigPanel(ctk.CTkFrame):
         toolbar = ctk.CTkFrame(frame)
         toolbar.pack(fill="x", padx=5, pady=5)
 
-        ctk.CTkButton(toolbar, text="+ Add VLAN", width=100,
-                      command=self._add_vlan).pack(side="left", padx=5)
-        ctk.CTkButton(toolbar, text="− Remove", width=80,
-                      command=self._remove_vlan).pack(side="left", padx=5)
+        ctk.CTkButton(toolbar, text="+ Add VLAN", width=100, command=self._add_vlan).pack(
+            side="left", padx=5
+        )
+        ctk.CTkButton(toolbar, text="− Remove", width=80, command=self._remove_vlan).pack(
+            side="left", padx=5
+        )
 
         # VLAN tree
         columns = ("ID", "Name", "Interfaces")
@@ -198,10 +219,12 @@ class ConfigPanel(ctk.CTkFrame):
         toolbar = ctk.CTkFrame(frame)
         toolbar.pack(fill="x", padx=5, pady=5)
 
-        ctk.CTkButton(toolbar, text="+ Add Route", width=100,
-                      command=self._add_route).pack(side="left", padx=5)
-        ctk.CTkButton(toolbar, text="− Remove", width=80,
-                      command=self._remove_route).pack(side="left", padx=5)
+        ctk.CTkButton(toolbar, text="+ Add Route", width=100, command=self._add_route).pack(
+            side="left", padx=5
+        )
+        ctk.CTkButton(toolbar, text="− Remove", width=80, command=self._remove_route).pack(
+            side="left", padx=5
+        )
 
         # Routing list
         columns = ("Type", "Networks", "Process/AS")
@@ -221,7 +244,9 @@ class ConfigPanel(ctk.CTkFrame):
         self.route_type.bind("<<ComboboxSelected>>", self._on_route_change)
 
         ctk.CTkLabel(route_config, text="Network(s):").grid(row=1, column=0, padx=5, pady=2)
-        self.route_networks = ctk.CTkEntry(route_config, placeholder_text="192.168.1.0/24, 10.0.0.0/8")
+        self.route_networks = ctk.CTkEntry(
+            route_config, placeholder_text="192.168.1.0/24, 10.0.0.0/8"
+        )
         self.route_networks.grid(row=1, column=1, sticky="ew", padx=5, pady=2)
         self.route_networks.bind("<KeyRelease>", self._on_route_change)
 
@@ -311,6 +336,17 @@ class ConfigPanel(ctk.CTkFrame):
         self._clear_route_form()
         self._clear_ssh_form()
         self.ssh_enabled.deselect()
+        self._clear_dhcp_form()
+        self.dhcp_tree.delete(*self.dhcp_tree.get_children())
+        self._clear_nat_form()
+        self._clear_acl_form()
+        self.acl_tree.delete(*self.acl_tree.get_children())
+        self.portsec_enabled.deselect()
+        self._clear_ec_form()
+        self.ec_tree.delete(*self.ec_tree.get_children())
+        self._clear_hsrp_form()
+        self.hsrp_tree.delete(*self.hsrp_tree.get_children())
+        self._load_hardening()
 
     def _load_interfaces(self):
         self.interface_listbox.delete(0, "end")
@@ -373,8 +409,12 @@ class ConfigPanel(ctk.CTkFrame):
         if self.current_device:
             self.current_device.config.hostname = self.hostname_entry.get()
             self.current_device.name = self.hostname_entry.get()
-            self.app.canvas.device_widgets[self.current_device.id].update_name(self.current_device.name)
-            self.device_info.configure(text=f"{self.current_device.type.value.upper()}: {self.current_device.name}")
+            self.app.canvas.device_widgets[self.current_device.id].update_name(
+                self.current_device.name
+            )
+            self.device_info.configure(
+                text=f"{self.current_device.type.value.upper()}: {self.current_device.name}"
+            )
 
     def _on_enable_change(self, event=None):
         if self.current_device:
@@ -507,6 +547,7 @@ class ConfigPanel(ctk.CTkFrame):
             return
         if self.ssh_enabled.get():
             from ..models.topology import SSHConfig
+
             self.current_device.config.ssh_config = SSHConfig(username="admin", password="cisco")
             self._load_ssh()
         else:
@@ -530,10 +571,12 @@ class ConfigPanel(ctk.CTkFrame):
         toolbar = ctk.CTkFrame(frame)
         toolbar.pack(fill="x", padx=5, pady=5)
 
-        ctk.CTkButton(toolbar, text="+ Add Pool", width=100,
-                      command=self._add_dhcp_pool).pack(side="left", padx=5)
-        ctk.CTkButton(toolbar, text="− Remove", width=80,
-                      command=self._remove_dhcp_pool).pack(side="left", padx=5)
+        ctk.CTkButton(toolbar, text="+ Add Pool", width=100, command=self._add_dhcp_pool).pack(
+            side="left", padx=5
+        )
+        ctk.CTkButton(toolbar, text="− Remove", width=80, command=self._remove_dhcp_pool).pack(
+            side="left", padx=5
+        )
 
         columns = ("Name", "Network", "Router", "DNS", "Lease")
         self.dhcp_tree = ttk.Treeview(frame, columns=columns, show="headings", height=8)
@@ -580,7 +623,9 @@ class ConfigPanel(ctk.CTkFrame):
         # Inside interfaces
         inside_frame = ctk.CTkFrame(frame)
         inside_frame.pack(fill="x", padx=20, pady=5)
-        ctk.CTkLabel(inside_frame, text="Inside Interfaces (comma-separated):").pack(anchor="w", padx=10, pady=5)
+        ctk.CTkLabel(inside_frame, text="Inside Interfaces (comma-separated):").pack(
+            anchor="w", padx=10, pady=5
+        )
         self.nat_inside = ctk.CTkEntry(inside_frame, placeholder_text="GigabitEthernet0/0")
         self.nat_inside.pack(fill="x", padx=10, pady=5)
         self.nat_inside.bind("<KeyRelease>", self._on_nat_change)
@@ -588,7 +633,9 @@ class ConfigPanel(ctk.CTkFrame):
         # Outside interfaces
         outside_frame = ctk.CTkFrame(frame)
         outside_frame.pack(fill="x", padx=20, pady=5)
-        ctk.CTkLabel(outside_frame, text="Outside Interfaces (comma-separated):").pack(anchor="w", padx=10, pady=5)
+        ctk.CTkLabel(outside_frame, text="Outside Interfaces (comma-separated):").pack(
+            anchor="w", padx=10, pady=5
+        )
         self.nat_outside = ctk.CTkEntry(outside_frame, placeholder_text="GigabitEthernet0/1")
         self.nat_outside.pack(fill="x", padx=10, pady=5)
         self.nat_outside.bind("<KeyRelease>", self._on_nat_change)
@@ -612,7 +659,9 @@ class ConfigPanel(ctk.CTkFrame):
         # Static mappings
         static_frame = ctk.CTkFrame(frame)
         static_frame.pack(fill="x", padx=20, pady=5)
-        ctk.CTkLabel(static_frame, text="Static Mappings (inside_ip=outside_ip, one per line):").pack(anchor="w", padx=10, pady=5)
+        ctk.CTkLabel(
+            static_frame, text="Static Mappings (inside_ip=outside_ip, one per line):"
+        ).pack(anchor="w", padx=10, pady=5)
         self.nat_static = ctk.CTkTextbox(static_frame, height=80)
         self.nat_static.pack(fill="x", padx=10, pady=5)
         self.nat_static.bind("<KeyRelease>", self._on_nat_change)
@@ -623,10 +672,12 @@ class ConfigPanel(ctk.CTkFrame):
         toolbar = ctk.CTkFrame(frame)
         toolbar.pack(fill="x", padx=5, pady=5)
 
-        ctk.CTkButton(toolbar, text="+ Add ACL", width=100,
-                      command=self._add_acl).pack(side="left", padx=5)
-        ctk.CTkButton(toolbar, text="− Remove", width=80,
-                      command=self._remove_acl).pack(side="left", padx=5)
+        ctk.CTkButton(toolbar, text="+ Add ACL", width=100, command=self._add_acl).pack(
+            side="left", padx=5
+        )
+        ctk.CTkButton(toolbar, text="− Remove", width=80, command=self._remove_acl).pack(
+            side="left", padx=5
+        )
 
         columns = ("Name", "Type", "Rules", "Applied")
         self.acl_tree = ttk.Treeview(frame, columns=columns, show="headings", height=6)
@@ -653,9 +704,13 @@ class ConfigPanel(ctk.CTkFrame):
     def _setup_portsec_tab(self):
         frame = self.portsec_tab
 
-        ctk.CTkLabel(frame, text="Port Security Configuration", font=("Arial", 14, "bold")).pack(pady=10)
+        ctk.CTkLabel(frame, text="Port Security Configuration", font=("Arial", 14, "bold")).pack(
+            pady=10
+        )
 
-        self.portsec_enabled = ctk.CTkCheckBox(frame, text="Enable Port Security", command=self._on_portsec_toggle)
+        self.portsec_enabled = ctk.CTkCheckBox(
+            frame, text="Enable Port Security", command=self._on_portsec_toggle
+        )
         self.portsec_enabled.pack(anchor="w", padx=20, pady=5)
 
         ps_frame = ctk.CTkFrame(frame)
@@ -667,7 +722,9 @@ class ConfigPanel(ctk.CTkFrame):
         self.portsec_max.bind("<KeyRelease>", self._on_portsec_change)
 
         ctk.CTkLabel(ps_frame, text="Violation Mode:").grid(row=1, column=0, padx=5, pady=5)
-        self.portsec_violation = ctk.CTkComboBox(ps_frame, values=["protect", "restrict", "shutdown"])
+        self.portsec_violation = ctk.CTkComboBox(
+            ps_frame, values=["protect", "restrict", "shutdown"]
+        )
         self.portsec_violation.grid(row=1, column=1, sticky="ew", padx=5, pady=5)
         self.portsec_violation.bind("<<ComboboxSelected>>", self._on_portsec_change)
 
@@ -686,7 +743,9 @@ class ConfigPanel(ctk.CTkFrame):
     def _setup_stp_tab(self):
         frame = self.stp_tab
 
-        ctk.CTkLabel(frame, text="Spanning Tree Protocol Configuration", font=("Arial", 14, "bold")).pack(pady=10)
+        ctk.CTkLabel(
+            frame, text="Spanning Tree Protocol Configuration", font=("Arial", 14, "bold")
+        ).pack(pady=10)
 
         stp_frame = ctk.CTkFrame(frame)
         stp_frame.pack(fill="x", padx=20, pady=5)
@@ -734,10 +793,12 @@ class ConfigPanel(ctk.CTkFrame):
         toolbar = ctk.CTkFrame(frame)
         toolbar.pack(fill="x", padx=5, pady=5)
 
-        ctk.CTkButton(toolbar, text="+ Add Channel", width=120,
-                      command=self._add_etherchannel).pack(side="left", padx=5)
-        ctk.CTkButton(toolbar, text="− Remove", width=80,
-                      command=self._remove_etherchannel).pack(side="left", padx=5)
+        ctk.CTkButton(
+            toolbar, text="+ Add Channel", width=120, command=self._add_etherchannel
+        ).pack(side="left", padx=5)
+        ctk.CTkButton(toolbar, text="− Remove", width=80, command=self._remove_etherchannel).pack(
+            side="left", padx=5
+        )
 
         columns = ("Group", "Protocol", "Mode", "Members")
         self.ec_tree = ttk.Treeview(frame, columns=columns, show="headings", height=6)
@@ -760,7 +821,9 @@ class ConfigPanel(ctk.CTkFrame):
         self.ec_protocol.bind("<<ComboboxSelected>>", self._on_ec_change)
 
         ctk.CTkLabel(ec_form, text="Mode:").grid(row=2, column=0, padx=5, pady=2)
-        self.ec_mode = ctk.CTkComboBox(ec_form, values=["active", "passive", "desirable", "auto", "on"])
+        self.ec_mode = ctk.CTkComboBox(
+            ec_form, values=["active", "passive", "desirable", "auto", "on"]
+        )
         self.ec_mode.grid(row=2, column=1, sticky="ew", padx=5, pady=2)
         self.ec_mode.bind("<<ComboboxSelected>>", self._on_ec_change)
 
@@ -770,7 +833,9 @@ class ConfigPanel(ctk.CTkFrame):
         self.ec_members.bind("<KeyRelease>", self._on_ec_change)
 
         ctk.CTkLabel(ec_form, text="Load Balance:").grid(row=4, column=0, padx=5, pady=2)
-        self.ec_lb = ctk.CTkComboBox(ec_form, values=["src-mac", "dst-mac", "src-dst-mac", "src-ip", "dst-ip", "src-dst-ip"])
+        self.ec_lb = ctk.CTkComboBox(
+            ec_form, values=["src-mac", "dst-mac", "src-dst-mac", "src-ip", "dst-ip", "src-dst-ip"]
+        )
         self.ec_lb.grid(row=4, column=1, sticky="ew", padx=5, pady=2)
         self.ec_lb.bind("<<ComboboxSelected>>", self._on_ec_change)
 
@@ -782,10 +847,12 @@ class ConfigPanel(ctk.CTkFrame):
         toolbar = ctk.CTkFrame(frame)
         toolbar.pack(fill="x", padx=5, pady=5)
 
-        ctk.CTkButton(toolbar, text="+ Add Group", width=100,
-                      command=self._add_hsrp).pack(side="left", padx=5)
-        ctk.CTkButton(toolbar, text="− Remove", width=80,
-                      command=self._remove_hsrp).pack(side="left", padx=5)
+        ctk.CTkButton(toolbar, text="+ Add Group", width=100, command=self._add_hsrp).pack(
+            side="left", padx=5
+        )
+        ctk.CTkButton(toolbar, text="− Remove", width=80, command=self._remove_hsrp).pack(
+            side="left", padx=5
+        )
 
         columns = ("Protocol", "Group", "Virtual IP", "Priority", "Interface")
         self.hsrp_tree = ttk.Treeview(frame, columns=columns, show="headings", height=6)
@@ -838,7 +905,9 @@ class ConfigPanel(ctk.CTkFrame):
         banner_frame.pack(fill="x", padx=20, pady=5)
 
         ctk.CTkLabel(banner_frame, text="MOTD Banner:").grid(row=0, column=0, padx=5, pady=5)
-        self.hard_motd = ctk.CTkEntry(banner_frame, placeholder_text="Unauthorized access prohibited")
+        self.hard_motd = ctk.CTkEntry(
+            banner_frame, placeholder_text="Unauthorized access prohibited"
+        )
         self.hard_motd.grid(row=0, column=1, sticky="ew", padx=5, pady=5)
         self.hard_motd.bind("<KeyRelease>", self._on_hardening_change)
 
@@ -851,7 +920,11 @@ class ConfigPanel(ctk.CTkFrame):
         sec_frame = ctk.CTkFrame(frame)
         sec_frame.pack(fill="x", padx=20, pady=5)
 
-        self.hard_pw_enc = ctk.CTkCheckBox(sec_frame, text="Password Encryption (service password-encryption)", command=self._on_hardening_change)
+        self.hard_pw_enc = ctk.CTkCheckBox(
+            sec_frame,
+            text="Password Encryption (service password-encryption)",
+            command=self._on_hardening_change,
+        )
         self.hard_pw_enc.grid(row=0, column=0, sticky="w", padx=10, pady=5)
 
         ctk.CTkLabel(sec_frame, text="Exec Timeout (min):").grid(row=1, column=0, padx=5, pady=5)
@@ -912,7 +985,11 @@ class ConfigPanel(ctk.CTkFrame):
         self.dhcp_tree.delete(*self.dhcp_tree.get_children())
         for pool in self.current_device.config.dhcp_pools:
             dns = ", ".join(pool.dns_servers) if pool.dns_servers else "—"
-            self.dhcp_tree.insert("", "end", values=(pool.name, pool.network, pool.default_router or "—", dns, pool.lease_days))
+            self.dhcp_tree.insert(
+                "",
+                "end",
+                values=(pool.name, pool.network, pool.default_router or "—", dns, pool.lease_days),
+            )
 
     def _clear_dhcp_form(self):
         self.dhcp_name.delete(0, "end")
@@ -1023,7 +1100,11 @@ class ConfigPanel(ctk.CTkFrame):
     def _load_hsrp(self):
         self.hsrp_tree.delete(*self.hsrp_tree.get_children())
         for hsrp in self.current_device.config.hsrp_configs:
-            self.hsrp_tree.insert("", "end", values=(hsrp.protocol, hsrp.group, hsrp.virtual_ip, hsrp.priority, hsrp.interface))
+            self.hsrp_tree.insert(
+                "",
+                "end",
+                values=(hsrp.protocol, hsrp.group, hsrp.virtual_ip, hsrp.priority, hsrp.interface),
+            )
 
     def _clear_hsrp_form(self):
         self.hsrp_protocol.set("hsrp")
@@ -1165,6 +1246,7 @@ class ConfigPanel(ctk.CTkFrame):
             return
         if self.portsec_enabled.get():
             from ..models.topology import PortSecurityConfig
+
             self.current_device.config.port_security = PortSecurityConfig()
             self._load_portsec()
         else:
@@ -1191,8 +1273,12 @@ class ConfigPanel(ctk.CTkFrame):
         stp.hello_time = int(self.stp_hello.get()) if self.stp_hello.get() else 2
         stp.forward_delay = int(self.stp_forward.get()) if self.stp_forward.get() else 15
         stp.max_age = int(self.stp_maxage.get()) if self.stp_maxage.get() else 20
-        stp.portfast_interfaces = [i.strip() for i in self.stp_portfast.get().split(",") if i.strip()]
-        stp.bpduguard_interfaces = [i.strip() for i in self.stp_bpduguard.get().split(",") if i.strip()]
+        stp.portfast_interfaces = [
+            i.strip() for i in self.stp_portfast.get().split(",") if i.strip()
+        ]
+        stp.bpduguard_interfaces = [
+            i.strip() for i in self.stp_bpduguard.get().split(",") if i.strip()
+        ]
 
     def _add_etherchannel(self):
         if not self.current_device:
@@ -1223,7 +1309,9 @@ class ConfigPanel(ctk.CTkFrame):
             ec.group_number = int(self.ec_group.get()) if self.ec_group.get() else 1
             ec.protocol = self.ec_protocol.get()
             ec.mode = self.ec_mode.get()
-            ec.member_interfaces = [m.strip() for m in self.ec_members.get().split(",") if m.strip()]
+            ec.member_interfaces = [
+                m.strip() for m in self.ec_members.get().split(",") if m.strip()
+            ]
             ec.load_balance = self.ec_lb.get()
             self._load_etherchannel()
 
@@ -1278,34 +1366,3 @@ class ConfigPanel(ctk.CTkFrame):
         h.snmp_community = self.hard_snmp_comm.get() or None
         h.snmp_location = self.hard_snmp_loc.get() or None
         h.snmp_contact = self.hard_snmp_contact.get() or None
-
-    # Update clear method to include new tabs
-    def clear(self):
-        """Clear the panel."""
-        self.current_device = None
-        self.device_info.configure(text="No device selected")
-        self.type_label.configure(text="—")
-
-        self.hostname_entry.delete(0, "end")
-        self.enable_entry.delete(0, "end")
-        self.interface_listbox.delete(0, "end")
-        self._clear_interface_form()
-        self.vlan_tree.delete(*self.vlan_tree.get_children())
-        self._clear_vlan_form()
-        self.route_tree.delete(*self.route_tree.get_children())
-        self._clear_route_form()
-        self._clear_ssh_form()
-        self.ssh_enabled.deselect()
-        self._clear_dhcp_form()
-        self.dhcp_tree.delete(*self.dhcp_tree.get_children())
-        self._clear_nat_form()
-        self._clear_acl_form()
-        self.acl_tree.delete(*self.acl_tree.get_children())
-        self.portsec_enabled.deselect()
-        self._load_portsec()
-        self._load_stp()
-        self._clear_ec_form()
-        self.ec_tree.delete(*self.ec_tree.get_children())
-        self._clear_hsrp_form()
-        self.hsrp_tree.delete(*self.hsrp_tree.get_children())
-        self._load_hardening()

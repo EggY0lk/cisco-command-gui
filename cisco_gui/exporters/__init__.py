@@ -2,7 +2,6 @@
 
 import json
 from pathlib import Path
-from typing import Dict, List
 
 from ..models.topology import Topology
 
@@ -10,24 +9,24 @@ from ..models.topology import Topology
 def export_topology_json(topology: Topology, filepath: str) -> None:
     """Export topology to JSON file."""
     data = topology.model_dump()
-    with open(filepath, "w") as f:
+    with Path(filepath).open("w") as f:
         json.dump(data, f, indent=2)
 
 
 def import_topology_json(filepath: str) -> Topology:
     """Import topology from JSON file."""
-    with open(filepath, "r") as f:
+    with Path(filepath).open() as f:
         data = json.load(f)
     return Topology.model_validate(data)
 
 
-def export_commands_text(results: Dict[str, List[str]], directory: str) -> None:
+def export_commands_text(results: dict[str, list[str]], directory: str) -> None:
     """Export commands to individual text files per device."""
     Path(directory).mkdir(parents=True, exist_ok=True)
 
     for device_name, commands in results.items():
         filepath = Path(directory) / f"{device_name}.txt"
-        with open(filepath, "w") as f:
+        with filepath.open("w") as f:
             f.write("!\n")
             f.write(f"! Configuration for {device_name}\n")
             f.write("!\n\n")
@@ -35,7 +34,7 @@ def export_commands_text(results: Dict[str, List[str]], directory: str) -> None:
             f.write("\n")
 
 
-def export_commands_combined(results: Dict[str, List[str]], filepath: str) -> None:
+def export_commands_combined(results: dict[str, list[str]], filepath: str) -> None:
     """Export all commands to a single combined file."""
     all_text = []
     all_text.append("!")
@@ -50,6 +49,6 @@ def export_commands_combined(results: Dict[str, List[str]], filepath: str) -> No
         all_text.append(f"! {'=' * 60}")
         all_text.extend(commands)
 
-    with open(filepath, "w") as f:
+    with Path(filepath).open("w") as f:
         f.write("\n".join(all_text))
         f.write("\n")
