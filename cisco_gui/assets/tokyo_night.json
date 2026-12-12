@@ -323,8 +323,8 @@
       "#292e42"
     ],
     "selected_color": [
-      "#7aa2f7",
-      "#7aa2f7"
+      "#2f5fd0",
+      "#2f5fd0"
     ],
     "selected_hover_color": [
       "#5d7fd9",
@@ -339,8 +339,8 @@
       "#292e42"
     ],
     "text_color": [
-      "#c0caf5",
-      "#c0caf5"
+      "#ffffff",
+      "#ffffff"
     ],
     "text_color_disabled": [
       "#565f89",
@@ -406,8 +406,8 @@
       "#c0caf5"
     ],
     "text_color_disabled": [
-      "#565f89",
-      "#565f89"
+      "#c0caf5",
+      "#c0caf5"
     ],
     "scrollbar_button_color": ["#565f89", "#565f89"],
     "scrollbar_button_hover_color": ["#7aa2f7", "#7aa2f7"]

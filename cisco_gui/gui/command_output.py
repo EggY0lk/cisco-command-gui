@@ -39,7 +39,6 @@ class CommandOutput(ctk.CTkFrame):
         self.placeholder = ctk.CTkLabel(
             initial_tab,
             text="Generate commands to see output",
-            text_color="gray",
             font=("Arial", 12),
         )
         self.placeholder.pack(expand=True)
@@ -74,7 +73,7 @@ class CommandOutput(ctk.CTkFrame):
         # Create tab for each device
         for device_name, commands in results.items():
             tab = self.tabview.add(device_name)
-            textbox = ctk.CTkTextbox(tab, font=("Consolas", 10), wrap="none")
+            textbox = ctk.CTkTextbox(tab, font=("Consolas", 13), wrap="none")
             textbox.pack(fill="both", expand=True, padx=5, pady=5)
 
             # Insert commands
@@ -102,7 +101,6 @@ class CommandOutput(ctk.CTkFrame):
         self.placeholder = ctk.CTkLabel(
             placeholder_tab,
             text="Generate commands to see output",
-            text_color="gray",
             font=("Arial", 12),
         )
         self.placeholder.pack(expand=True)
