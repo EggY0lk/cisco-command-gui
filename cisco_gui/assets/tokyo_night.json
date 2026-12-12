@@ -43,8 +43,8 @@
       "#292e42"
     ],
     "text_color": [
-      "#c0caf5",
-      "#c0caf5"
+      "#1a1b26",
+      "#1a1b26"
     ],
     "text_color_disabled": [
       "#565f89",
@@ -287,6 +287,32 @@
     "button_hover_color": [
       "#7aa2f7",
       "#7aa2f7"
+    ]
+  },
+  "CTkScrollableFrame": {
+    "corner_radius": 6,
+    "border_width": 0,
+    "fg_color": [
+      "#1a1b26",
+      "#1a1b26"
+    ],
+    "border_color": [
+      "#292e42",
+      "#292e42"
+    ],
+    "scrollbar_fg_color": "transparent",
+    "scrollbar_button_color": [
+      "#565f89",
+      "#565f89"
+    ],
+    "scrollbar_button_hover_color": [
+      "#7aa2f7",
+      "#7aa2f7"
+    ],
+    "label_fg_color": "transparent",
+    "label_text_color": [
+      "#c0caf5",
+      "#c0caf5"
     ]
   },
   "CTkSegmentedButton": {
