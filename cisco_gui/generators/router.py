@@ -1,25 +1,25 @@
 """Router command generator."""
 
-from typing import List
-
 from ..models.topology import (
-    DeviceConfig, Interface, InterfaceMode, RoutingProtocol,
-    DHCPPool, NATConfig, ACL, PortSecurityConfig, STPConfig,
-    EtherChannelConfig, HSRPConfig, DeviceHardeningConfig
+    ACL,
+    DeviceConfig,
+    DeviceHardeningConfig,
+    DHCPPool,
+    EtherChannelConfig,
+    HSRPConfig,
+    Interface,
+    InterfaceMode,
+    NATConfig,
+    RoutingProtocol,
 )
 from .base import CommandGenerator
-from .common import (
-    format_ip_cidr,
-    format_network_cidr,
-    indent,
-    interface_config_lines,
-)
+from .common import format_network_cidr, indent, interface_config_lines
 
 
 class RouterGenerator(CommandGenerator):
     """Generates Cisco IOS commands for routers."""
 
-    def generate(self, config: DeviceConfig) -> List[str]:
+    def generate(self, config: DeviceConfig) -> list[str]:
         """Generate Cisco IOS commands for a router configuration."""
         commands = []
 
@@ -71,17 +71,27 @@ class RouterGenerator(CommandGenerator):
 
         return commands
 
-    def _gen_interface(self, iface: Interface) -> List[str]:
+    def _gen_interface(self, iface: Interface) -> list[str]:
         """Generate interface configuration commands."""
-        shutdown = iface.ip_address is None and iface.mode == InterfaceMode.ROUTED
+        # For routed interfaces without IP, shutdown; switch ports typically start up
+        is_svi = iface.name.lower().startswith("vlan")
+        shutdown = False
+        if iface.mode == InterfaceMode.ROUTED and iface.ip_address is None:
+            shutdown = True
+        # For SVI (VLAN) interfaces, pass ip_address but not switchport mode
+        mode = None if is_svi else (iface.mode.value if iface.mode != InterfaceMode.ROUTED else None)
+
         return interface_config_lines(
             name=iface.name,
-            ip_address=iface.ip_address,
+            ip_address=iface.ip_address if is_svi or iface.mode == InterfaceMode.ROUTED else None,
             description=iface.description,
             shutdown=shutdown,
+            mode=mode,
+            access_vlan=iface.vlan if iface.mode == InterfaceMode.ACCESS else None,
+            trunk_allowed_vlans=iface.trunk_allowed_vlans if iface.mode == InterfaceMode.TRUNK else None,
         )
 
-    def _gen_routing(self, routing: RoutingProtocol) -> List[str]:
+    def _gen_routing(self, routing: RoutingProtocol) -> list[str]:
         """Generate routing protocol configuration commands."""
         commands = []
 
@@ -119,7 +129,7 @@ class RouterGenerator(CommandGenerator):
 
         return commands
 
-    def _gen_ssh(self, ssh_config) -> List[str]:
+    def _gen_ssh(self, ssh_config) -> list[str]:
         """Generate SSH configuration commands."""
         commands = [
             f"ip domain-name {ssh_config.domain_name}",
@@ -133,7 +143,7 @@ class RouterGenerator(CommandGenerator):
         ]
         return commands
 
-    def _gen_hardening(self, hardening: DeviceHardeningConfig) -> List[str]:
+    def _gen_hardening(self, hardening: DeviceHardeningConfig) -> list[str]:
         """Generate device hardening commands."""
         commands = []
 
@@ -147,12 +157,14 @@ class RouterGenerator(CommandGenerator):
         if hardening.password_encryption:
             commands.append("service password-encryption")
 
-        commands.append(f"line vty 0 4")
+        commands.append("line vty 0 4")
         commands.append(indent(f"exec-timeout {hardening.exec_timeout} 0"))
         commands.append("exit")
 
         if hardening.login_block_for and hardening.login_attempts:
-            commands.append(f"login block-for {hardening.login_block_for} attempts {hardening.login_attempts} within 60")
+            commands.append(
+                f"login block-for {hardening.login_block_for} attempts {hardening.login_attempts} within 60"
+            )
 
         if hardening.logging_host:
             commands.append(f"logging host {hardening.logging_host}")
@@ -171,12 +183,9 @@ class RouterGenerator(CommandGenerator):
 
         return commands
 
-    def _gen_dhcp_pool(self, pool: DHCPPool) -> List[str]:
+    def _gen_dhcp_pool(self, pool: DHCPPool) -> list[str]:
         """Generate DHCP pool configuration commands."""
-        commands = [
-            f"ip dhcp pool {pool.name}",
-            indent(f"network {pool.network}"),
-        ]
+        commands = [f"ip dhcp pool {pool.name}", indent(f"network {pool.network}")]
         if pool.default_router:
             commands.append(indent(f"default-router {pool.default_router}"))
         for dns in pool.dns_servers:
@@ -188,7 +197,7 @@ class RouterGenerator(CommandGenerator):
         commands.append("exit")
         return commands
 
-    def _gen_nat(self, nat: NATConfig) -> List[str]:
+    def _gen_nat(self, nat: NATConfig) -> list[str]:
         """Generate NAT/PAT configuration commands."""
         commands = []
 
@@ -203,7 +212,9 @@ class RouterGenerator(CommandGenerator):
             commands.append("exit")
 
         if nat.pat_interface and nat.access_list:
-            commands.append(f"ip nat inside source list {nat.access_list} interface {nat.pat_interface} overload")
+            commands.append(
+                f"ip nat inside source list {nat.access_list} interface {nat.pat_interface} overload"
+            )
 
         for mapping in nat.static_mappings:
             for inside, outside in mapping.items():
@@ -211,7 +222,7 @@ class RouterGenerator(CommandGenerator):
 
         return commands
 
-    def _gen_acl(self, acl: ACL) -> List[str]:
+    def _gen_acl(self, acl: ACL) -> list[str]:
         """Generate ACL configuration commands."""
         commands = []
 
@@ -252,11 +263,9 @@ class RouterGenerator(CommandGenerator):
 
         return commands
 
-    def _gen_hsrp(self, hsrp: HSRPConfig) -> List[str]:
+    def _gen_hsrp(self, hsrp: HSRPConfig) -> list[str]:
         """Generate HSRP/VRRP/GLBP configuration commands."""
-        commands = [
-            f"interface {hsrp.interface}",
-        ]
+        commands = [f"interface {hsrp.interface}"]
 
         if hsrp.protocol == "hsrp":
             commands.append(indent(f"standby {hsrp.group} ip {hsrp.virtual_ip}"))
@@ -264,7 +273,9 @@ class RouterGenerator(CommandGenerator):
             if hsrp.preempt:
                 commands.append(indent(f"standby {hsrp.group} preempt"))
             if hsrp.authentication:
-                commands.append(indent(f"standby {hsrp.group} authentication {hsrp.authentication}"))
+                commands.append(
+                    indent(f"standby {hsrp.group} authentication {hsrp.authentication}")
+                )
             if hsrp.timers:
                 hello = hsrp.timers.get("hello", 3)
                 hold = hsrp.timers.get("hold", 10)
@@ -285,15 +296,13 @@ class RouterGenerator(CommandGenerator):
         commands.append("exit")
         return commands
 
-    def _gen_etherchannel(self, ec: EtherChannelConfig) -> List[str]:
+    def _gen_etherchannel(self, ec: EtherChannelConfig) -> list[str]:
         """Generate EtherChannel configuration commands."""
         commands = []
 
         for iface in ec.member_interfaces:
             commands.append(f"interface {iface}")
-            if ec.protocol == "lacp":
-                commands.append(indent(f"channel-group {ec.group_number} mode {ec.mode}"))
-            elif ec.protocol == "pagp":
+            if ec.protocol == "lacp" or ec.protocol == "pagp":
                 commands.append(indent(f"channel-group {ec.group_number} mode {ec.mode}"))
             else:  # "on"
                 commands.append(indent(f"channel-group {ec.group_number} mode on"))

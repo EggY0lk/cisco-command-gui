@@ -1,18 +1,8 @@
 """Tests for command generators."""
 
-import pytest
-from cisco_gui.models.topology import (
-    DeviceType,
-    InterfaceMode,
-    Position,
-    Interface,
-    VLAN,
-    RoutingProtocol,
-    DeviceConfig,
-    Device,
-)
 from cisco_gui.generators.router import RouterGenerator
 from cisco_gui.generators.switch import SwitchGenerator
+from cisco_gui.models.topology import VLAN, DeviceConfig, Interface, InterfaceMode, RoutingProtocol
 
 
 class TestRouterGenerator:
@@ -32,9 +22,7 @@ class TestRouterGenerator:
     def test_interface_routed(self):
         config = DeviceConfig(
             hostname="Router1",
-            interfaces=[
-                Interface(name="GigabitEthernet0/0", ip_address="192.168.1.1/24"),
-            ]
+            interfaces=[Interface(name="GigabitEthernet0/0", ip_address="192.168.1.1/24")],
         )
         commands = self.generator.generate(config)
 
@@ -48,8 +36,10 @@ class TestRouterGenerator:
         config = DeviceConfig(
             hostname="Router1",
             interfaces=[
-                Interface(name="GigabitEthernet0/0", ip_address="192.168.1.1/24", description="WAN Link"),
-            ]
+                Interface(
+                    name="GigabitEthernet0/0", ip_address="192.168.1.1/24", description="WAN Link"
+                )
+            ],
         )
         commands = self.generator.generate(config)
         assert any("description WAN Link" in cmd for cmd in commands)
@@ -58,8 +48,8 @@ class TestRouterGenerator:
         config = DeviceConfig(
             hostname="Router1",
             routing=[
-                RoutingProtocol(type="static", networks=["0.0.0.0/0"], next_hop="192.168.1.254"),
-            ]
+                RoutingProtocol(type="static", networks=["0.0.0.0/0"], next_hop="192.168.1.254")
+            ],
         )
         commands = self.generator.generate(config)
         assert any("ip route 0.0.0.0 255.255.255.255 192.168.1.254" in cmd for cmd in commands)
@@ -68,8 +58,10 @@ class TestRouterGenerator:
         config = DeviceConfig(
             hostname="Router1",
             routing=[
-                RoutingProtocol(type="ospf", networks=["192.168.1.0/24", "10.0.0.0/8"], process_id=1),
-            ]
+                RoutingProtocol(
+                    type="ospf", networks=["192.168.1.0/24", "10.0.0.0/8"], process_id=1
+                )
+            ],
         )
         commands = self.generator.generate(config)
         assert "router ospf 1" in commands
@@ -79,9 +71,7 @@ class TestRouterGenerator:
     def test_eigrp_routing(self):
         config = DeviceConfig(
             hostname="Router1",
-            routing=[
-                RoutingProtocol(type="eigrp", networks=["10.0.0.0/8"], process_id=100),
-            ]
+            routing=[RoutingProtocol(type="eigrp", networks=["10.0.0.0/8"], process_id=100)],
         )
         commands = self.generator.generate(config)
         assert "router eigrp 100" in commands
@@ -90,10 +80,7 @@ class TestRouterGenerator:
 
     def test_rip_routing(self):
         config = DeviceConfig(
-            hostname="Router1",
-            routing=[
-                RoutingProtocol(type="rip", networks=["192.168.1.0/24"]),
-            ]
+            hostname="Router1", routing=[RoutingProtocol(type="rip", networks=["192.168.1.0/24"])]
         )
         commands = self.generator.generate(config)
         assert "router rip" in commands
@@ -102,15 +89,52 @@ class TestRouterGenerator:
 
     def test_ssh_config(self):
         from cisco_gui.models.topology import SSHConfig
+
         config = DeviceConfig(
-            hostname="Router1",
-            ssh_config=SSHConfig(username="admin", password="cisco"),
+            hostname="Router1", ssh_config=SSHConfig(username="admin", password="cisco")
         )
         commands = self.generator.generate(config)
         assert "ip domain-name local" in commands
         assert "crypto key generate rsa modulus 2048" in commands
         assert "ip ssh version 2" in commands
         assert "username admin privilege 15 secret cisco" in commands
+
+    def test_interface_access_mode(self):
+        config = DeviceConfig(
+            hostname="Router1",
+            interfaces=[Interface(name="GigabitEthernet0/1", mode=InterfaceMode.ACCESS, vlan=10)],
+        )
+        commands = self.generator.generate(config)
+        assert "interface GigabitEthernet0/1" in commands
+        assert any("switchport mode access" in cmd for cmd in commands)
+        assert any("switchport access vlan 10" in cmd for cmd in commands)
+        assert any("no shutdown" in cmd for cmd in commands)
+
+    def test_interface_trunk_mode(self):
+        config = DeviceConfig(
+            hostname="Router1",
+            interfaces=[
+                Interface(
+                    name="GigabitEthernet0/1",
+                    mode=InterfaceMode.TRUNK,
+                    trunk_allowed_vlans=[10, 20, 30],
+                )
+            ],
+        )
+        commands = self.generator.generate(config)
+        assert "interface GigabitEthernet0/1" in commands
+        assert any("switchport mode trunk" in cmd for cmd in commands)
+        assert any("switchport trunk allowed vlan 10,20,30" in cmd for cmd in commands)
+
+    def test_interface_svi(self):
+        config = DeviceConfig(
+            hostname="Router1", interfaces=[Interface(name="Vlan10", ip_address="192.168.10.1/24")]
+        )
+        commands = self.generator.generate(config)
+        assert "interface Vlan10" in commands
+        assert any("ip address 192.168.10.1 0.0.0.255" in cmd for cmd in commands)
+        # SVI should not have switchport commands
+        assert not any("switchport" in cmd for cmd in commands)
 
     def test_end_and_write_memory(self):
         config = DeviceConfig(hostname="Router1")
@@ -130,11 +154,7 @@ class TestSwitchGenerator:
 
     def test_vlan_database(self):
         config = DeviceConfig(
-            hostname="Switch1",
-            vlans=[
-                VLAN(id=10, name="Users"),
-                VLAN(id=20, name="Servers"),
-            ]
+            hostname="Switch1", vlans=[VLAN(id=10, name="Users"), VLAN(id=20, name="Servers")]
         )
         commands = self.generator.generate(config)
         assert "vlan 10" in commands
@@ -143,10 +163,7 @@ class TestSwitchGenerator:
         assert any("name Servers" in cmd for cmd in commands)
 
     def test_vtp_config(self):
-        config = DeviceConfig(
-            hostname="Switch1",
-            vlans=[VLAN(id=10, name="Users")],
-        )
+        config = DeviceConfig(hostname="Switch1", vlans=[VLAN(id=10, name="Users")])
         commands = self.generator.generate(config)
         assert "vtp mode transparent" in commands
         assert "vtp version 2" in commands
@@ -154,9 +171,7 @@ class TestSwitchGenerator:
     def test_access_interface(self):
         config = DeviceConfig(
             hostname="Switch1",
-            interfaces=[
-                Interface(name="FastEthernet0/1", mode=InterfaceMode.ACCESS, vlan=10),
-            ]
+            interfaces=[Interface(name="FastEthernet0/1", mode=InterfaceMode.ACCESS, vlan=10)],
         )
         commands = self.generator.generate(config)
         assert "interface FastEthernet0/1" in commands
@@ -168,8 +183,12 @@ class TestSwitchGenerator:
         config = DeviceConfig(
             hostname="Switch1",
             interfaces=[
-                Interface(name="GigabitEthernet0/1", mode=InterfaceMode.TRUNK, trunk_allowed_vlans=[10, 20, 30]),
-            ]
+                Interface(
+                    name="GigabitEthernet0/1",
+                    mode=InterfaceMode.TRUNK,
+                    trunk_allowed_vlans=[10, 20, 30],
+                )
+            ],
         )
         commands = self.generator.generate(config)
         assert "interface GigabitEthernet0/1" in commands
@@ -178,10 +197,7 @@ class TestSwitchGenerator:
 
     def test_svi_interface(self):
         config = DeviceConfig(
-            hostname="Switch1",
-            interfaces=[
-                Interface(name="Vlan10", ip_address="192.168.10.1/24"),
-            ]
+            hostname="Switch1", interfaces=[Interface(name="Vlan10", ip_address="192.168.10.1/24")]
         )
         commands = self.generator.generate(config)
         assert "interface Vlan10" in commands
@@ -191,22 +207,23 @@ class TestSwitchGenerator:
 class TestCommonHelpers:
     def test_format_ip_cidr(self):
         from cisco_gui.generators.common import format_ip_cidr
+
         ip, wildcard = format_ip_cidr("192.168.1.1/24")
         assert ip == "192.168.1.1"
         assert wildcard == "0.0.0.255"
 
     def test_format_network_cidr(self):
         from cisco_gui.generators.common import format_network_cidr
+
         net, wildcard = format_network_cidr("192.168.1.0/24")
         assert net == "192.168.1.0"
         assert wildcard == "0.0.0.255"
 
     def test_interface_config_lines_routed(self):
         from cisco_gui.generators.common import interface_config_lines
+
         commands = interface_config_lines(
-            name="GigabitEthernet0/0",
-            ip_address="192.168.1.1/24",
-            description="WAN",
+            name="GigabitEthernet0/0", ip_address="192.168.1.1/24", description="WAN"
         )
         assert "interface GigabitEthernet0/0" in commands
         assert any("description WAN" in cmd for cmd in commands)
@@ -216,21 +233,17 @@ class TestCommonHelpers:
 
     def test_interface_config_lines_access(self):
         from cisco_gui.generators.common import interface_config_lines
-        commands = interface_config_lines(
-            name="FastEthernet0/1",
-            mode="access",
-            access_vlan=10,
-        )
+
+        commands = interface_config_lines(name="FastEthernet0/1", mode="access", access_vlan=10)
         assert "interface FastEthernet0/1" in commands
         assert any("switchport mode access" in cmd for cmd in commands)
         assert any("switchport access vlan 10" in cmd for cmd in commands)
 
     def test_interface_config_lines_trunk(self):
         from cisco_gui.generators.common import interface_config_lines
+
         commands = interface_config_lines(
-            name="GigabitEthernet0/1",
-            mode="trunk",
-            trunk_allowed_vlans=[10, 20, 30],
+            name="GigabitEthernet0/1", mode="trunk", trunk_allowed_vlans=[10, 20, 30]
         )
         assert "interface GigabitEthernet0/1" in commands
         assert any("switchport mode trunk" in cmd for cmd in commands)
