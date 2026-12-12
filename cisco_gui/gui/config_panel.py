@@ -113,12 +113,13 @@ class ConfigPanel(ctk.CTkFrame):
             side="left", padx=5
         )
 
-        # Interface list
+        # Interface list (tk.Listbox is a native widget, so style it directly)
         self.interface_listbox = tk.Listbox(
             frame,
-            bg="#2b2b2b",
-            fg="white",
-            selectbackground="#3B8ED0",
+            bg="#16161e",
+            fg="#c0caf5",
+            selectbackground="#7aa2f7",
+            selectforeground="#1a1b26",
             activestyle="none",
             font=("Consolas", 10),
         )

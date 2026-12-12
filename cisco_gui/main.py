@@ -4,6 +4,7 @@ import json
 import tkinter as tk
 import uuid
 from pathlib import Path
+from tkinter import ttk
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
@@ -24,6 +25,27 @@ from cisco_gui.models.topology import (
 
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("cisco_gui/assets/tokyo_night.json")
+
+# Dark theme for native ttk/tk widgets used in ConfigPanel
+import tkinter as _tk
+_style = _tk.ttk.Style()
+_style.theme_use("clam")
+_style.configure("Treeview",
+    background="#16161e",
+    foreground="#c0caf5",
+    fieldbackground="#16161e",
+    bordercolor="#292e42",
+    arrowcolor="#c0caf5",
+)
+_style.configure("Treeview.Heading",
+    background="#292e42",
+    foreground="#c0caf5",
+    bordercolor="#292e42",
+)
+_style.map("Treeview",
+    background=[("selected", "#7aa2f7")],
+    foreground=[("selected", "#1a1b26")],
+)
 
 
 class InterfaceSelectionDialog(ctk.CTkToplevel):
@@ -139,6 +161,29 @@ class CiscoGUI(ctk.CTk):
 
         self._setup_ui()
         self._bind_shortcuts()
+
+        # Dark theme for native ttk widgets (Treeview) so ConfigPanel
+        # accordion sections match the CustomTkinter Tokyo Night dark theme.
+        style = ttk.Style()
+        style.theme_use("clam")
+        style.configure(
+            "Treeview",
+            background="#16161e",
+            foreground="#c0caf5",
+            fieldbackground="#16161e",
+            bordercolor="#292e42",
+        )
+        style.configure(
+            "Treeview.Heading",
+            background="#292e42",
+            foreground="#c0caf5",
+            bordercolor="#292e42",
+        )
+        style.map(
+            "Treeview",
+            background=[("selected", "#7aa2f7")],
+            foreground=[("selected", "#1a1b26")],
+        )
 
     def _setup_ui(self):
         # Main layout: toolbar | canvas | config_panel

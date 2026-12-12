@@ -436,8 +436,11 @@ class DeviceWidget:
             self.canvas.tag_bind(item_id, "<Double-Button-1>", self._on_double_click)
 
     def _on_click(self, event):
-        """Handle click on device."""
-        self.app._on_device_click(self.device)
+        """Handle click on device - select for config only.
+
+        Connection mode is entered via the Connect Devices toolbar button,
+        not by clicking a device on the canvas.
+        """
         self.app._on_device_select(self.device)
         self.set_selected(True)
 
