@@ -18,7 +18,7 @@ class CommandOutput(ctk.CTkFrame):
     def _setup_ui(self):
         # Header
         header = ctk.CTkFrame(self)
-        header.pack(fill="x", padx=5, pady=5)
+        header.pack(fill="x", padx=5, pady=(4, 0))
 
         ctk.CTkLabel(header, text="Generated Commands", font=("Arial", 14, "bold")).pack(
             side="left", padx=10

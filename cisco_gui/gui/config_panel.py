@@ -39,45 +39,48 @@ class ConfigPanel(ctk.CTkFrame):
         )
         self.title_label.pack(pady=10)
 
-        # Device info
+        # Device info (synced with the selected device by show_device / clear)
         self.device_info = ctk.CTkLabel(self, text="No device selected", text_color="gray")
         self.device_info.pack(pady=5)
 
-        # Notebook for tabs
-        self.notebook = ctk.CTkTabview(self)
-        self.notebook.pack(fill="both", expand=True, padx=10, pady=10)
+        # Scrollable container so every form field stays reachable
+        self.scroll_frame = ctk.CTkScrollableFrame(self)
+        self.scroll_frame.pack(fill="both", expand=True, padx=8, pady=8)
 
-        # Tabs
-        self.general_tab = self.notebook.add("General")
-        self.interfaces_tab = self.notebook.add("Interfaces")
-        self.vlans_tab = self.notebook.add("VLANs")
-        self.routing_tab = self.notebook.add("Routing")
-        self.ssh_tab = self.notebook.add("SSH")
-        self.dhcp_tab = self.notebook.add("DHCP")
-        self.nat_tab = self.notebook.add("NAT")
-        self.acl_tab = self.notebook.add("ACL")
-        self.portsec_tab = self.notebook.add("Port Security")
-        self.stp_tab = self.notebook.add("STP")
-        self.etherchannel_tab = self.notebook.add("EtherChannel")
-        self.hsrp_tab = self.notebook.add("HSRP/VRRP/GLBP")
-        self.hardening_tab = self.notebook.add("Hardening")
+        self.sections = {}
+        self._create_all_sections()
+        for section in self.sections.values():
+            section.pack(fill="x", pady=2)
 
-        self._setup_general_tab()
-        self._setup_interfaces_tab()
-        self._setup_vlans_tab()
-        self._setup_routing_tab()
-        self._setup_ssh_tab()
-        self._setup_dhcp_tab()
-        self._setup_nat_tab()
-        self._setup_acl_tab()
-        self._setup_portsec_tab()
-        self._setup_stp_tab()
-        self._setup_etherchannel_tab()
-        self._setup_hsrp_tab()
-        self._setup_hardening_tab()
+    def _create_all_sections(self):
+        """Build every config section inside an AccordionSection in the scroll frame."""
+        from cisco_gui.gui import AccordionSection
 
-    def _setup_general_tab(self):
-        frame = self.general_tab
+        section_defs = [
+            ("general", "General", self._setup_general_section),
+            ("interfaces", "Interfaces", self._setup_interfaces_section),
+            ("vlans", "VLANs", self._setup_vlans_section),
+            ("routing", "Routing", self._setup_routing_section),
+            ("ssh", "SSH", self._setup_ssh_section),
+            ("dhcp", "DHCP", self._setup_dhcp_section),
+            ("nat", "NAT", self._setup_nat_section),
+            ("acl", "ACL", self._setup_acl_section),
+            ("portsec", "Port Security", self._setup_portsec_section),
+            ("stp", "STP", self._setup_stp_section),
+            ("etherchannel", "EtherChannel", self._setup_etherchannel_section),
+            ("hsrp", "HSRP/VRRP/GLBP", self._setup_hsrp_section),
+            ("hardening", "Hardening", self._setup_hardening_section),
+        ]
+        for key, title, setup_method in section_defs:
+            section = AccordionSection(
+                self.scroll_frame, title, expanded=(key in ("general", "interfaces"))
+            )
+            section.pack(fill="x", pady=2)
+            self.sections[key] = section
+            setup_method(section.content)
+
+    def _setup_general_section(self, parent):
+        frame = parent
 
         # Hostname
         ctk.CTkLabel(frame, text="Hostname:").pack(anchor="w", padx=10, pady=(10, 0))
@@ -96,8 +99,8 @@ class ConfigPanel(ctk.CTkFrame):
         self.type_label = ctk.CTkLabel(frame, text="—", text_color="gray")
         self.type_label.pack(anchor="w", padx=10, pady=5)
 
-    def _setup_interfaces_tab(self):
-        frame = self.interfaces_tab
+    def _setup_interfaces_section(self, parent):
+        frame = parent
 
         # Toolbar
         toolbar = ctk.CTkFrame(frame)
@@ -176,8 +179,8 @@ class ConfigPanel(ctk.CTkFrame):
 
         frame.columnconfigure(1, weight=1)
 
-    def _setup_vlans_tab(self):
-        frame = self.vlans_tab
+    def _setup_vlans_section(self, parent):
+        frame = parent
 
         toolbar = ctk.CTkFrame(frame)
         toolbar.pack(fill="x", padx=5, pady=5)
@@ -213,8 +216,8 @@ class ConfigPanel(ctk.CTkFrame):
 
         vlan_config.columnconfigure(1, weight=1)
 
-    def _setup_routing_tab(self):
-        frame = self.routing_tab
+    def _setup_routing_section(self, parent):
+        frame = parent
 
         toolbar = ctk.CTkFrame(frame)
         toolbar.pack(fill="x", padx=5, pady=5)
@@ -257,8 +260,8 @@ class ConfigPanel(ctk.CTkFrame):
 
         route_config.columnconfigure(1, weight=1)
 
-    def _setup_ssh_tab(self):
-        frame = self.ssh_tab
+    def _setup_ssh_section(self, parent):
+        frame = parent
 
         ctk.CTkLabel(frame, text="SSH Configuration", font=("Arial", 14, "bold")).pack(pady=10)
 
@@ -565,8 +568,8 @@ class ConfigPanel(ctk.CTkFrame):
 
     # ==================== NEW CCNA TABS ====================
 
-    def _setup_dhcp_tab(self):
-        frame = self.dhcp_tab
+    def _setup_dhcp_section(self, parent):
+        frame = parent
 
         toolbar = ctk.CTkFrame(frame)
         toolbar.pack(fill="x", padx=5, pady=5)
@@ -615,8 +618,8 @@ class ConfigPanel(ctk.CTkFrame):
 
         dhcp_form.columnconfigure(1, weight=1)
 
-    def _setup_nat_tab(self):
-        frame = self.nat_tab
+    def _setup_nat_section(self, parent):
+        frame = parent
 
         ctk.CTkLabel(frame, text="NAT/PAT Configuration", font=("Arial", 14, "bold")).pack(pady=10)
 
@@ -666,8 +669,8 @@ class ConfigPanel(ctk.CTkFrame):
         self.nat_static.pack(fill="x", padx=10, pady=5)
         self.nat_static.bind("<KeyRelease>", self._on_nat_change)
 
-    def _setup_acl_tab(self):
-        frame = self.acl_tab
+    def _setup_acl_section(self, parent):
+        frame = parent
 
         toolbar = ctk.CTkFrame(frame)
         toolbar.pack(fill="x", padx=5, pady=5)
@@ -701,8 +704,8 @@ class ConfigPanel(ctk.CTkFrame):
 
         acl_form.columnconfigure(1, weight=1)
 
-    def _setup_portsec_tab(self):
-        frame = self.portsec_tab
+    def _setup_portsec_section(self, parent):
+        frame = parent
 
         ctk.CTkLabel(frame, text="Port Security Configuration", font=("Arial", 14, "bold")).pack(
             pady=10
@@ -740,8 +743,8 @@ class ConfigPanel(ctk.CTkFrame):
 
         ps_frame.columnconfigure(1, weight=1)
 
-    def _setup_stp_tab(self):
-        frame = self.stp_tab
+    def _setup_stp_section(self, parent):
+        frame = parent
 
         ctk.CTkLabel(
             frame, text="Spanning Tree Protocol Configuration", font=("Arial", 14, "bold")
@@ -787,8 +790,8 @@ class ConfigPanel(ctk.CTkFrame):
 
         stp_frame.columnconfigure(1, weight=1)
 
-    def _setup_etherchannel_tab(self):
-        frame = self.etherchannel_tab
+    def _setup_etherchannel_section(self, parent):
+        frame = parent
 
         toolbar = ctk.CTkFrame(frame)
         toolbar.pack(fill="x", padx=5, pady=5)
@@ -841,8 +844,8 @@ class ConfigPanel(ctk.CTkFrame):
 
         ec_form.columnconfigure(1, weight=1)
 
-    def _setup_hsrp_tab(self):
-        frame = self.hsrp_tab
+    def _setup_hsrp_section(self, parent):
+        frame = parent
 
         toolbar = ctk.CTkFrame(frame)
         toolbar.pack(fill="x", padx=5, pady=5)
@@ -895,8 +898,8 @@ class ConfigPanel(ctk.CTkFrame):
 
         hsrp_form.columnconfigure(1, weight=1)
 
-    def _setup_hardening_tab(self):
-        frame = self.hardening_tab
+    def _setup_hardening_section(self, parent):
+        frame = parent
 
         ctk.CTkLabel(frame, text="Device Hardening", font=("Arial", 14, "bold")).pack(pady=10)
 
@@ -1115,7 +1118,7 @@ class ConfigPanel(ctk.CTkFrame):
         self.hsrp_interface.delete(0, "end")
 
     def _load_hardening(self):
-        if self.current_device.config.hardening:
+        if self.current_device and self.current_device.config.hardening:
             h = self.current_device.config.hardening
             self.hard_motd.delete(0, "end")
             if h.banner_motd:

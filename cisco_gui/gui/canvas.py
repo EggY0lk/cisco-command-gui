@@ -1,5 +1,7 @@
 """Topology canvas for device placement and connections."""
 
+import math
+
 from tkinter import Canvas
 
 import customtkinter as ctk
@@ -22,6 +24,20 @@ DEVICE_ICONS = {
 
 DEVICE_SIZE = 80
 
+# Connection label layout
+LABEL_OFFSET = 16          # perpendicular distance from the connection line
+LABEL_FILL = "#aaaaaa"
+LABEL_FONT = ("Arial", 8)
+MAX_LABEL_STAGGER = 12     # max nudge iterations to separate overlapping labels
+
+# Grid
+GRID_SPACING = 50
+# Padding around the outermost content inside the scrollregion
+SCROLL_PADDING = 60
+# Minimum scrollregion size so an empty canvas still shows a sane viewport
+MIN_VIEW_WIDTH = 600
+MIN_VIEW_HEIGHT = 400
+
 
 class TopologyCanvas(ctk.CTkFrame):
     """Canvas for drawing network topology."""
@@ -31,62 +47,143 @@ class TopologyCanvas(ctk.CTkFrame):
         self.app = app
         self.device_widgets: dict[str, DeviceWidget] = {}
         self.connection_lines: list[int] = []
+        self.connection_labels: list[int] = []
 
-        # Canvas with scrollbars
+        # Canvas with scrollbars. Scrollbars start hidden and are revealed
+        # only when content is larger than the viewport.
         self.canvas_frame = ctk.CTkFrame(self)
         self.canvas_frame.pack(fill="both", expand=True)
-
-        h_scroll = ctk.CTkScrollbar(self.canvas_frame, orientation="horizontal")
-        h_scroll.pack(side="bottom", fill="x")
-
-        v_scroll = ctk.CTkScrollbar(self.canvas_frame, orientation="vertical")
-        v_scroll.pack(side="right", fill="y")
+        self.canvas_frame.grid_rowconfigure(0, weight=1)
+        self.canvas_frame.grid_columnconfigure(0, weight=1)
 
         self.canvas = Canvas(
             self.canvas_frame,
             bg="#1a1a2e",
             highlightthickness=0,
-            xscrollcommand=h_scroll.set,
-            yscrollcommand=v_scroll.set,
         )
-        self.canvas.pack(fill="both", expand=True)
+        self.canvas.grid(row=0, column=0, sticky="nsew")
 
-        h_scroll.configure(command=self.canvas.xview)
-        v_scroll.configure(command=self.canvas.yview)
+        self.h_scroll = ctk.CTkScrollbar(
+            self.canvas_frame, orientation="horizontal", command=self.canvas.xview
+        )
+        self.v_scroll = ctk.CTkScrollbar(
+            self.canvas_frame, orientation="vertical", command=self.canvas.yview
+        )
+        self.canvas.configure(xscrollcommand=self.h_scroll.set, yscrollcommand=self.v_scroll.set)
+        # Scrollbars start hidden; revealed only when content exceeds the viewport
+        self._h_scroll_shown = False
+        self._v_scroll_shown = False
 
         # Bind events
         self.canvas.bind("<Button-1>", self._on_canvas_click)
         self.canvas.bind("<B1-Motion>", self._on_drag)
         self.canvas.bind("<ButtonRelease-1>", self._on_release)
+        self.canvas.bind("<Configure>", lambda _event: self._update_scrollbars())
 
         # Drag state
         self.drag_widget: DeviceWidget | None = None
         self.drag_start_x = 0
         self.drag_start_y = 0
 
-        # Grid
-        self._draw_grid()
+        # Initial empty view
+        self._fit_scrollregion_to_content()
 
-    def _draw_grid(self):
-        """Draw background grid covering full scrollable area."""
+    def _draw_grid(self, x1: float, y1: float, x2: float, y2: float) -> None:
+        """Draw background grid covering the scrollable area, behind content."""
         self.canvas.delete("grid")
-        # Use a large fixed canvas size for grid coverage
-        # The canvas scrollregion will be updated when devices are added
-        width = 5000
-        height = 5000
+        start_x = int(math.floor(x1 / GRID_SPACING)) * GRID_SPACING
+        start_y = int(math.floor(y1 / GRID_SPACING)) * GRID_SPACING
+        end_x = int(math.ceil(x2 / GRID_SPACING)) * GRID_SPACING
+        end_y = int(math.ceil(y2 / GRID_SPACING)) * GRID_SPACING
 
-        for x in range(0, width, 50):
-            self.canvas.create_line(x, 0, x, height, fill="#2a2a4a", tags="grid")
-        for y in range(0, height, 50):
-            self.canvas.create_line(0, y, width, y, fill="#2a2a4a", tags="grid")
-        # Set scrollregion to cover the full grid
-        self.canvas.configure(scrollregion=(0, 0, width, height))
+        for x in range(start_x, end_x + 1, GRID_SPACING):
+            self.canvas.create_line(x, y1, x, y2, fill="#2a2a4a", tags="grid")
+        for y in range(start_y, end_y + 1, GRID_SPACING):
+            self.canvas.create_line(x1, y, x2, y, fill="#2a2a4a", tags="grid")
+        self.canvas.tag_lower("grid")
+
+    @staticmethod
+    def _overlaps(a, b) -> bool:
+        """True if two (x1, y1, x2, y2) boxes overlap."""
+        return not (a[2] < b[0] or a[0] > b[2] or a[3] < b[1] or a[1] > b[3])
+
+    def _update_scrollbars(self):
+        """Show each scrollbar only when content exceeds the canvas viewport."""
+        self.canvas.update_idletasks()
+        region = self.canvas.cget("scrollregion")
+        if not region:
+            return
+        try:
+            parts = [float(v) for v in region.split()]
+            if len(parts) != 4:
+                return
+            _, _, region_w, region_h = parts
+        except ValueError:
+            return
+
+        canvas_w = self.canvas.winfo_width()
+        canvas_h = self.canvas.winfo_height()
+        if canvas_w <= 1 or canvas_h <= 1:
+            return
+
+        need_x = region_w > canvas_w + 1
+        need_y = region_h > canvas_h + 1
+
+        if need_x and not self._h_scroll_shown:
+            self.h_scroll.grid(row=1, column=0, sticky="ew")
+            self._h_scroll_shown = True
+        elif not need_x and self._h_scroll_shown:
+            self.h_scroll.grid_remove()
+            self._h_scroll_shown = False
+
+        if need_y and not self._v_scroll_shown:
+            self.v_scroll.grid(row=0, column=1, sticky="ns")
+            self._v_scroll_shown = True
+        elif not need_y and self._v_scroll_shown:
+            self.v_scroll.grid_remove()
+            self._v_scroll_shown = False
+
+    def _fit_scrollregion_to_content(self):
+        """Resize the scrollregion to fit all devices/labels plus padding,
+        redraw the grid, and refresh scrollbar visibility."""
+        padding = SCROLL_PADDING
+        xs: list[float] = []
+        ys: list[float] = []
+
+        for widget in self.device_widgets.values():
+            xs.extend([widget.x, widget.x + DEVICE_SIZE])
+            ys.extend([widget.y, widget.y + DEVICE_SIZE])
+
+        for label_id in self.connection_labels:
+            bbox = self.canvas.bbox(label_id)
+            if bbox:
+                xs.extend([bbox[0], bbox[2]])
+                ys.extend([bbox[1], bbox[3]])
+
+        if xs:
+            x1 = min(xs) - padding
+            y1 = min(ys) - padding
+            x2 = max(xs) + padding
+            y2 = max(ys) + padding
+        else:
+            x1, y1 = 0.0, 0.0
+            x2, y2 = float(MIN_VIEW_WIDTH), float(MIN_VIEW_HEIGHT)
+
+        if x2 - x1 < MIN_VIEW_WIDTH:
+            x2 = x1 + MIN_VIEW_WIDTH
+        if y2 - y1 < MIN_VIEW_HEIGHT:
+            y2 = y1 + MIN_VIEW_HEIGHT
+
+        self.canvas.configure(scrollregion=(x1, y1, x2, y2))
+        self._draw_grid(x1, y1, x2, y2)
+        self._update_scrollbars()
 
     def add_device(self, device: Device):
         """Add a device widget to the canvas."""
         widget = DeviceWidget(self.canvas, device, self.app)
         self.device_widgets[device.id] = widget
         widget.place(device.position.x, device.position.y)
+        self._fit_scrollregion_to_content()
 
     def draw_connection(self, connection: Connection):
         """Draw a connection line between two devices."""
@@ -108,17 +205,78 @@ class TopologyCanvas(ctk.CTkFrame):
         )
         self.connection_lines.append(line_id)
 
-        # Add interface labels
+        # Add interface label, offset off the line and clear of devices/other labels
+        self._place_connection_label(connection, x1, y1, x2, y2)
+        self._fit_scrollregion_to_content()
+
+    def _place_connection_label(self, connection: Connection, x1, y1, x2, y2) -> None:
+        """Draw the interface label offset off the connection line.
+
+        The label sits on the left normal of the line so it does not collide
+        with the connection or the device edge connection points, then is
+        nudged until it no longer overlaps other labels or device boxes.
+        """
         mid_x = (x1 + x2) / 2
         mid_y = (y1 + y2) / 2
-        self.canvas.create_text(
-            mid_x,
-            mid_y - 10,
+
+        dx = x2 - x1
+        dy = y2 - y1
+        length = math.hypot(dx, dy)
+        if length == 0:
+            normal_x, normal_y = 0.0, 1.0
+        else:
+            ux, uy = dx / length, dy / length
+            normal_x, normal_y = -uy, ux  # left normal
+
+        label_x = mid_x + normal_x * LABEL_OFFSET
+        label_y = mid_y + normal_y * LABEL_OFFSET
+
+        label_id = self.canvas.create_text(
+            label_x,
+            label_y,
             text=f"{connection.from_interface} — {connection.to_interface}",
-            fill="#aaaaaa",
-            font=("Arial", 8),
+            fill=LABEL_FILL,
+            font=LABEL_FONT,
             tags=("connection", connection.id),
         )
+        self.connection_labels.append(label_id)
+        self._separate_label(label_id, normal_x, normal_y)
+
+    def _separate_label(self, label_id: int, normal_x: float, normal_y: float) -> None:
+        """Nudge the label along the connection normal until it is clear."""
+        step = LABEL_OFFSET
+        for _ in range(MAX_LABEL_STAGGER * 2):
+            bbox = self.canvas.bbox(label_id)
+            if not bbox:
+                return
+
+            moved = False
+            # Clear of any device box
+            for widget in self.device_widgets.values():
+                dev_box = (
+                    widget.x,
+                    widget.y,
+                    widget.x + DEVICE_SIZE,
+                    widget.y + DEVICE_SIZE,
+                )
+                if self._overlaps(bbox, dev_box):
+                    self.canvas.move(label_id, normal_x * step, normal_y * step)
+                    moved = True
+                    break
+            if moved:
+                continue
+
+            # Clear of other connection labels
+            for other_id in self.connection_labels:
+                if other_id == label_id:
+                    continue
+                other = self.canvas.bbox(other_id)
+                if other and self._overlaps(bbox, other):
+                    self.canvas.move(label_id, normal_x * step, normal_y * step)
+                    moved = True
+                    break
+            if not moved:
+                return
 
     def _get_connection_point(
         self, widget: "DeviceWidget", target_x: float, target_y: float
@@ -147,15 +305,17 @@ class TopologyCanvas(ctk.CTkFrame):
     def redraw(self):
         """Redraw all devices and connections."""
         self.canvas.delete("all")
-        self._draw_grid()
         self.device_widgets.clear()
         self.connection_lines.clear()
+        self.connection_labels.clear()
 
         for device in self.app.topology.devices:
             self.add_device(device)
 
         for connection in self.app.topology.connections:
             self.draw_connection(connection)
+
+        self._fit_scrollregion_to_content()
 
     def _on_canvas_click(self, event):
         """Handle canvas click (deselect)."""
