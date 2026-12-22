@@ -1,0 +1,20 @@
+name: Release
+
+on:
+  push:
+    branches: [master]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: 3.12
+      - run: pip install --upgrade pip && pip install -e .[dev]
+      - run: python -m pytest
+      - run: pyinstaller cisco-gui.spec --noconfirm
+      - run: gh release create "v${{ github.run_number }}" dist/cisco-gui.exe --title "Release v${{ github.run_number }}" --notes "Cisco Command GUI standalone Windows executable."
+        env:
+          GH_TOKEN: ${{ github.token }}
