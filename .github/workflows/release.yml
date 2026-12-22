@@ -1,5 +1,7 @@
 name: Release
 
+# Tag-triggered release build: publishes dist/cisco-gui.exe as a GitHub Release.
+
 on:
   push:
     tags: ["v*"]
