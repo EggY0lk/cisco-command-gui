@@ -28,7 +28,7 @@ class TestRouterGenerator:
 
         # Check interface config
         assert "interface GigabitEthernet0/0" in commands
-        assert any("ip address 192.168.1.1 0.0.0.255" in cmd for cmd in commands)
+        assert any("ip address 192.168.1.1 255.255.255.0" in cmd for cmd in commands)
         assert any("no shutdown" in cmd for cmd in commands)
         assert "exit" in commands
 
@@ -52,7 +52,7 @@ class TestRouterGenerator:
             ],
         )
         commands = self.generator.generate(config)
-        assert any("ip route 0.0.0.0 255.255.255.255 192.168.1.254" in cmd for cmd in commands)
+        assert any("ip route 0.0.0.0 0.0.0.0 192.168.1.254" in cmd for cmd in commands)
 
     def test_ospf_routing(self):
         config = DeviceConfig(
@@ -132,7 +132,7 @@ class TestRouterGenerator:
         )
         commands = self.generator.generate(config)
         assert "interface Vlan10" in commands
-        assert any("ip address 192.168.10.1 0.0.0.255" in cmd for cmd in commands)
+        assert any("ip address 192.168.10.1 255.255.255.0" in cmd for cmd in commands)
         # SVI should not have switchport commands
         assert not any("switchport" in cmd for cmd in commands)
 
@@ -201,7 +201,7 @@ class TestSwitchGenerator:
         )
         commands = self.generator.generate(config)
         assert "interface Vlan10" in commands
-        assert any("ip address 192.168.10.1 0.0.0.255" in cmd for cmd in commands)
+        assert any("ip address 192.168.10.1 255.255.255.0" in cmd for cmd in commands)
 
     def test_ssh_config(self):
         from cisco_gui.models.topology import SSHConfig
@@ -223,7 +223,7 @@ class TestSwitchGenerator:
             ],
         )
         commands = self.generator.generate(config)
-        assert any("ip route 0.0.0.0 255.255.255.255 192.168.1.254" in cmd for cmd in commands)
+        assert any("ip route 0.0.0.0 0.0.0.0 192.168.1.254" in cmd for cmd in commands)
 
     def test_ospf_routing(self):
         config = DeviceConfig(
@@ -323,7 +323,7 @@ class TestCommonHelpers:
 
         ip, wildcard = format_ip_cidr("192.168.1.1/24")
         assert ip == "192.168.1.1"
-        assert wildcard == "0.0.0.255"
+        assert wildcard == "255.255.255.0"
 
     def test_format_network_cidr(self):
         from cisco_gui.generators.common import format_network_cidr
@@ -340,7 +340,7 @@ class TestCommonHelpers:
         )
         assert "interface GigabitEthernet0/0" in commands
         assert any("description WAN" in cmd for cmd in commands)
-        assert any("ip address 192.168.1.1 0.0.0.255" in cmd for cmd in commands)
+        assert any("ip address 192.168.1.1 255.255.255.0" in cmd for cmd in commands)
         assert any("no shutdown" in cmd for cmd in commands)
         assert "exit" in commands
 

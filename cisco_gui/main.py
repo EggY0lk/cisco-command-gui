@@ -19,34 +19,13 @@ from cisco_gui.models.topology import (
     Device,
     DeviceConfig,
     DeviceType,
+    Interface,
     Position,
     Topology,
 )
 
 ctk.set_appearance_mode("dark")
-ctk.set_default_color_theme("cisco_gui/assets/tokyo_night.json")
-
-# Dark theme for native ttk/tk widgets used in ConfigPanel
-import tkinter as _tk
-_style = _tk.ttk.Style()
-_style.theme_use("clam")
-_style.configure("Treeview",
-    background="#16161e",
-    foreground="#c0caf5",
-    fieldbackground="#16161e",
-    bordercolor="#292e42",
-    arrowcolor="#c0caf5",
-)
-_style.configure("Treeview.Heading",
-    background="#292e42",
-    foreground="#c0caf5",
-    bordercolor="#292e42",
-)
-_style.map("Treeview",
-    background=[("selected", "#7aa2f7")],
-    foreground=[("selected", "#1a1b26")],
-)
-
+ctk.set_default_color_theme(str(Path(__file__).parent / "assets" / "tokyo_night.json"))
 
 class InterfaceSelectionDialog(ctk.CTkToplevel):
     """Dialog for selecting interfaces when connecting two devices."""
@@ -152,6 +131,7 @@ class CiscoGUI(ctk.CTk):
         self.selected_device: Device | None = None
         self.connecting_from: Device | None = None
         self.connecting_interface: str | None = None
+        self.connect_mode = False
 
         # Generators
         self.generators = {
@@ -218,12 +198,12 @@ class CiscoGUI(ctk.CTk):
         tool_frame.pack(side="left", padx=20, pady=5)
 
         self.connect_btn = ctk.CTkButton(
-            tool_frame, text="Connect Devices", width=120, command=self._toggle_connect_mode
+            tool_frame, text="Connect devices", width=120, command=self._toggle_connect_mode
         )
         self.connect_btn.pack(side="left", padx=5)
 
         ctk.CTkButton(
-            tool_frame, text="Generate Commands", width=140, command=self._generate_commands
+            tool_frame, text="Generate commands", width=160, fg_color="#9ece6a", hover_color="#b4e07f", text_color="#1a1b26", command=self._generate_commands
         ).pack(side="left", padx=5)
 
         # File operations
@@ -259,11 +239,12 @@ class CiscoGUI(ctk.CTk):
         self.command_output.pack(fill="x", padx=5, pady=(0, 5))
 
         # Status bar
-        self.status_var = tk.StringVar(value="Ready")
+        self.status_var = tk.StringVar(value="Start by adding a router or switch from the toolbar")
         self.status_bar = ctk.CTkLabel(self, textvariable=self.status_var, anchor="w")
         self.status_bar.pack(fill="x", padx=10, pady=(0, 5))
 
     def _bind_shortcuts(self):
+        self.bind("<Escape>", lambda e: self._set_connect_mode(False))
         self.bind("<Delete>", lambda e: self._delete_selected())
         self.bind("<Control-s>", lambda e: self._save_topology())
         self.bind("<Control-o>", lambda e: self._load_topology())
@@ -294,31 +275,23 @@ class CiscoGUI(ctk.CTk):
 
     def _toggle_connect_mode(self):
         """Toggle connection mode."""
-        if self.connecting_from:
-            self.connecting_from = None
-            self.connecting_interface = None
-            self.connect_btn.configure(text="Connect Devices", fg_color=["#3B8ED0", "#1F6AA5"])
-            self.status_var.set("Connection mode off")
-        else:
-            self.connecting_from = None
-            self.connect_btn.configure(text="Cancel Connect", fg_color=["#D03B3B", "#A51F1F"])
-            self.status_var.set("Click first device, then second device to connect")
+        self._set_connect_mode(not self.connect_mode)
+
+    def _set_connect_mode(self, on: bool):
+        self.connect_mode = on
+        self.connecting_from = None
+        self.connect_btn.configure(text="Cancel (Esc)" if on else "Connect devices")
+        self.status_var.set("Click the first device" if on else "Ready")
 
     def _on_device_click(self, device: Device):
-        """Handle device click - for selection or connection."""
+        """Pick the two ends of a new link."""
         if self.connecting_from is None:
-            # First click - select device for connection
             self.connecting_from = device
-            self.status_var.set(f"Selected {device.name}. Click target device.")
-        elif self.connecting_from == device:
-            # Clicked same device - cancel
-            self.connecting_from = None
-            self.status_var.set("Connection cancelled")
-        else:
-            # Second click - create connection
-            self._create_connection(self.connecting_from, device)
-            self.connecting_from = None
-            self.connect_btn.configure(text="Connect Devices", fg_color=["#3B8ED0", "#1F6AA5"])
+            self.status_var.set(f"{device.name} selected. Now click the device to link it to")
+        elif self.connecting_from.id != device.id:
+            first = self.connecting_from
+            self._set_connect_mode(False)
+            self._create_connection(first, device)
 
     def _create_connection(self, from_device: Device, to_device: Device):
         """Create a connection between two devices with interface selection."""
@@ -348,6 +321,15 @@ class CiscoGUI(ctk.CTk):
 
             self.topology.connections.append(connection)
             self.canvas.draw_connection(connection)
+            for dev, port, peer in ((from_device, from_iface, to_device), (to_device, to_iface, from_device)):
+                if dev.type in self.generators and all(i.name != port for i in dev.config.interfaces):
+                    mode = "access" if dev.type == DeviceType.SWITCH else "routed"
+                    if dev.type == peer.type == DeviceType.SWITCH:
+                        mode = "trunk"
+                    dev.config.interfaces.append(
+                        Interface(name=port, mode=mode, description=f"Link to {peer.name}"))
+            if self.selected_device:
+                self.config_panel.show_device(self.selected_device)
             self.status_var.set(
                 f"Connected {from_device.name}:{from_iface} <-> {to_device.name}:{to_iface}"
             )
@@ -368,10 +350,13 @@ class CiscoGUI(ctk.CTk):
                 if name not in used:
                     available.append(name)
         elif device.type == DeviceType.SWITCH:
-            for i in range(24):
+            for i in range(1, 25):
                 name = f"FastEthernet0/{i}"
                 if name not in used:
                     available.append(name)
+            available += [f"GigabitEthernet0/{i}" for i in (1, 2) if f"GigabitEthernet0/{i}" not in used]
+        elif device.type == DeviceType.PC:
+            available += [] if "FastEthernet0" in used else ["FastEthernet0"]
         elif device.type == DeviceType.FIREWALL:
             for i in range(4):
                 name = f"GigabitEthernet0/{i}"
@@ -386,13 +371,23 @@ class CiscoGUI(ctk.CTk):
 
     def _on_device_select(self, device: Device):
         """Handle device selection for configuration."""
+        if self.connect_mode:
+            self._on_device_click(device)
+            return
+        self.canvas.canvas.focus_set()
+        for widget in self.canvas.device_widgets.values():
+            widget.set_selected(widget.device.id == device.id)
         self.selected_device = device
         self.config_panel.show_device(device)
         self.status_var.set(f"Configuring: {device.name}")
 
     def _delete_selected(self):
         """Delete selected device or connection."""
-        if self.selected_device:
+        if isinstance(self.focus_get(), (tk.Entry, tk.Text)):
+            return  # Delete is editing text, not removing a device
+        if self.selected_device and messagebox.askyesno(
+            "Delete device", f"Delete {self.selected_device.name} and its links?"
+        ):
             # Remove connections first
             self.topology.connections = [
                 c
@@ -421,7 +416,7 @@ class CiscoGUI(ctk.CTk):
                 except Exception as e:
                     results[device.name] = [f"Error: {e}"]
             else:
-                results[device.name] = [f"No generator for {device.type.value}"]
+                results[device.name] = [f"! {device.name} is a {device.type.value}: no IOS commands needed or supported"]
 
         self.command_output.show_results(results)
         self.status_var.set(f"Generated commands for {len(results)} devices")

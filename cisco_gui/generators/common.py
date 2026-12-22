@@ -30,7 +30,7 @@ def format_ip_cidr(ip_cidr: str) -> tuple[str, str]:
     # Calculate wildcard mask from netmask
     netmask = network.network.netmask
     wildcard = ipaddress.IPv4Address(int(netmask) ^ 0xFFFFFFFF)
-    return ip, str(wildcard)
+    return ip, str(netmask)
 
 
 def format_network_cidr(network_cidr: str) -> tuple[str, str]:
@@ -95,3 +95,16 @@ def interface_config_lines(
 
     commands.append("exit")
     return commands
+
+
+def acl_address(value: str) -> str:
+    """Turn any / host / CIDR into IOS ACL syntax."""
+    if "/" not in value:
+        try:
+            return f"host {ipaddress.IPv4Address(value)}"
+        except ValueError:
+            return value
+    net = ipaddress.IPv4Network(value, strict=False)
+    if net.prefixlen == 32:
+        return f"host {net.network_address}"
+    return "any" if net.prefixlen == 0 else f"{net.network_address} {net.hostmask}"

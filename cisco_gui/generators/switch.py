@@ -15,7 +15,7 @@ from ..models.topology import (
     STPConfig,
 )
 from .base import CommandGenerator
-from .common import format_network_cidr, indent, interface_config_lines
+from .common import acl_address, format_network_cidr, indent, interface_config_lines
 
 
 class SwitchGenerator(CommandGenerator):
@@ -76,6 +76,8 @@ class SwitchGenerator(CommandGenerator):
             commands.extend(self._gen_acl(acl))
 
         # Routing protocols (for SVIs)
+        if config.routing:
+            commands.append("ip routing")
         for route in config.routing:
             commands.extend(self._gen_routing(route))
 
@@ -106,6 +108,9 @@ class SwitchGenerator(CommandGenerator):
 
         # For SVI (VLAN) interfaces, pass ip_address but not switchport mode
         is_svi = iface.name.lower().startswith("vlan")
+        if iface.mode == InterfaceMode.ROUTED and iface.ip_address and not is_svi:
+            lines = interface_config_lines(iface.name, iface.ip_address, iface.description)
+            return [lines[0], " no switchport", *lines[1:]]
         mode = (
             None if is_svi else (iface.mode.value if iface.mode != InterfaceMode.ROUTED else None)
         )
@@ -184,8 +189,8 @@ class SwitchGenerator(CommandGenerator):
 
         # Port-channel interface
         commands.append(f"interface Port-channel{ec.group_number}")
-        commands.append(indent(f"port-channel load-balance {ec.load_balance}"))
         commands.append("exit")
+        commands.append(f"port-channel load-balance {ec.load_balance}")
 
         return commands
 
@@ -230,28 +235,12 @@ class SwitchGenerator(CommandGenerator):
         commands.append(f"ip access-list {acl_type_str} {acl.name}")
 
         for rule in acl.rules:
-            rule_parts = [rule.action, rule.protocol]
-
-            if rule.source != "any":
-                rule_parts.append(rule.source)
-            else:
-                rule_parts.append("any")
-
-            if rule.source_port:
-                rule_parts.append(rule.source_port)
-
-            if rule.destination != "any":
-                rule_parts.append(rule.destination)
-            else:
-                rule_parts.append("any")
-
-            if rule.destination_port:
-                rule_parts.append(rule.destination_port)
-
-            if rule.log:
-                rule_parts.append("log")
-
-            commands.append(indent(" ".join(rule_parts)))
+            extended = acl.type == "extended"
+            parts = [rule.action, rule.protocol if extended else None, acl_address(rule.source),
+                     rule.source_port if extended else None,
+                     acl_address(rule.destination) if extended else None,
+                     rule.destination_port if extended else None, "log" if rule.log else None]
+            commands.append(indent(" ".join(p for p in parts if p)))
 
         commands.append("exit")
 
@@ -350,9 +339,9 @@ class SwitchGenerator(CommandGenerator):
         commands = []
 
         if routing.type == "static":
-            for network in routing.networks:
-                net_addr, wildcard = format_network_cidr(network)
-                commands.append(f"ip route {net_addr} {wildcard} {routing.next_hop}")
+            for network in routing.networks if routing.next_hop else []:
+                net = __import__("ipaddress").IPv4Network(network, strict=False)
+                commands.append(f"ip route {net.network_address} {net.netmask} {routing.next_hop}")
 
         elif routing.type == "ospf":
             process_id = routing.process_id or 1

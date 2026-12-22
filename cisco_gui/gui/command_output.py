@@ -95,6 +95,8 @@ class CommandOutput(ctk.CTkFrame):
         self.results.clear()
         for tab_name in list(self.device_tabs.keys()):
             self.tabview.delete(tab_name)
+        if not self.device_tabs:
+            return  # placeholder is already showing
         self.device_tabs.clear()
         # Add back placeholder
         placeholder_tab = self.tabview.add("Output")
