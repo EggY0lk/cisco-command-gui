@@ -2,19 +2,33 @@ name: Release
 
 on:
   push:
-    branches: [master]
+    tags: ["v*"]
+
+permissions:
+  contents: write
 
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
         with:
-          python-version: 3.12
-      - run: pip install --upgrade pip && pip install -e .[dev]
-      - run: python -m pytest
-      - run: pyinstaller cisco-gui.spec --noconfirm
-      - run: gh release create "v${{ github.run_number }}" dist/cisco-gui.exe --title "Release v${{ github.run_number }}" --notes "Cisco Command GUI standalone Windows executable."
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pytest pyinstaller
+
+      - name: Test
+        run: python -m pytest
+
+      - name: Build exe
+        run: |
+          Set-Content launcher.py "from cisco_gui.main import main; main()"
+          pyinstaller --onefile --windowed --name cisco-gui --collect-all customtkinter --add-data "cisco_gui/assets:cisco_gui/assets" launcher.py
+
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+        run: gh release create "$env:GITHUB_REF_NAME" "dist/cisco-gui.exe" --title "$env:GITHUB_REF_NAME" --generate-notes --verify-tag
