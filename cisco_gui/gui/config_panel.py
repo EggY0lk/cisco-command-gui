@@ -1,5 +1,6 @@
 """Configuration panel for device settings."""
 
+import ipaddress
 import tkinter as tk
 from tkinter import ttk
 
@@ -7,6 +8,7 @@ import customtkinter as ctk
 
 from cisco_gui.models.topology import (
     ACL,
+    ACLRule,
     VLAN,
     Device,
     DeviceHardeningConfig,
@@ -21,6 +23,82 @@ from cisco_gui.models.topology import (
 )
 
 
+def parse_rule(line, kind):
+    words = line.split()
+    action = words.pop(0)
+    extended = kind == "extended"
+    protocol = words.pop(0) if extended else "ip"
+
+    def address():
+        word = words.pop(0)
+        if word == "host":
+            word = words.pop(0) + "/32"
+        if word != "any":
+            ipaddress.IPv4Network(word, strict=False)
+        return word
+
+    def port():
+        if not words or words[0] not in ("eq", "gt", "lt", "neq", "range"):
+            return None
+        size = 3 if words[0] == "range" else 2
+        if len(words) < size:
+            raise ValueError("missing port")
+        taken = " ".join(words[:size])
+        del words[:size]
+        return taken
+
+    data = {"action": action, "protocol": protocol, "source": address()}
+    if extended:
+        data.update(source_port=port(), destination=address(), destination_port=port())
+    if words not in ([], ["log"]):
+        raise ValueError("unexpected text")
+    return ACLRule(log=bool(words), **data)
+
+
+def format_rule(r, kind):
+    extended = kind == "extended"
+    parts = [r.action, r.protocol if extended else None, r.source,
+             r.source_port, r.destination if extended else None,
+             r.destination_port, "log" if r.log else None]
+    return " ".join(p for p in parts if p)
+
+
+def _edit(name):
+    """Keep the selected row while typing, and report bad input."""
+    def deco(fn):
+        def wrapper(self, event=None):
+            w = getattr(self, name) if name else None
+            is_list = name == "interface_listbox"
+            sel = (w.curselection() if is_list else w.selection()) if w else ()
+            idx = (sel[0] if is_list else w.index(sel[0])) if sel else None
+            try:
+                fn(self, event)
+            except ValueError:
+                self.app.status_var.set("Please enter whole numbers only in number fields")
+            if idx is not None:
+                w.selection_set(idx if is_list else w.get_children()[idx])
+        return wrapper
+    return deco
+
+
+# tree: (config list, {form widget: model field})
+ROWS = {
+    "vlan_tree": ("vlans", {"vlan_id": "id", "vlan_name": "name"}),
+    "route_tree": ("routing", {"route_type": "type", "route_networks": "networks",
+                   "route_process": "process_id", "route_hop": "next_hop"}),
+    "dhcp_tree": ("dhcp_pools", {"dhcp_name": "name", "dhcp_network": "network",
+                  "dhcp_router": "default_router", "dhcp_dns": "dns_servers",
+                  "dhcp_lease": "lease_days"}),
+    "acl_tree": ("acls", {"acl_name": "name", "acl_type": "type", "acl_apply": "applied_interfaces",
+                 "acl_dir": "direction", "acl_rules": "rules"}),
+    "ec_tree": ("etherchannels", {"ec_group": "group_number", "ec_protocol": "protocol",
+                "ec_mode": "mode", "ec_members": "member_interfaces", "ec_lb": "load_balance"}),
+    "hsrp_tree": ("hsrp_configs", {"hsrp_protocol": "protocol", "hsrp_group": "group",
+                  "hsrp_vip": "virtual_ip", "hsrp_priority": "priority",
+                  "hsrp_preempt": "preempt", "hsrp_interface": "interface"}),
+}
+
+
 class ConfigPanel(ctk.CTkFrame):
     """Right-side configuration panel for selected device."""
 
@@ -30,7 +108,39 @@ class ConfigPanel(ctk.CTkFrame):
         self.app = app
         self.current_device: Device | None = None
 
+        self._filled = {}
         self._setup_ui()
+        self.interface_listbox.configure(exportselection=False)
+        for name in ROWS:
+            getattr(self, name).bind("<<TreeviewSelect>>", lambda e, n=name: self._fill_row(n))
+
+    def _fill_row(self, name):
+        tree = getattr(self, name)
+        sel = tree.selection()
+        if not sel or not self.current_device:
+            self._filled.pop(name, None)
+            return
+        idx = tree.index(sel[0])
+        if self._filled.get(name) == idx:
+            return  # same row: don't overwrite what is being typed
+        self._filled[name] = idx
+        attr, fields = ROWS[name]
+        row = getattr(self.current_device.config, attr)[idx]
+        for widget_name, field in fields.items():
+            widget, value = getattr(self, widget_name), getattr(row, field)
+            if widget_name == "acl_rules":
+                widget.delete("1.0", "end")
+                widget.insert("1.0", "\n".join(format_rule(r, row.type) for r in value))
+                continue
+            if isinstance(widget, ctk.CTkCheckBox):
+                widget.select() if value else widget.deselect()
+                continue
+            text = ", ".join(value) if isinstance(value, list) else "" if value is None else str(value)
+            if isinstance(widget, ctk.CTkComboBox):
+                widget.set(text)
+            else:
+                widget.delete(0, "end")
+                widget.insert(0, text)
 
     def _setup_ui(self):
         # Title
@@ -154,7 +264,7 @@ class ConfigPanel(ctk.CTkFrame):
         ctk.CTkLabel(frame, text="Mode:").grid(row=2, column=0, sticky="w", padx=5, pady=2)
         self.iface_mode = ctk.CTkComboBox(frame, values=["routed", "access", "trunk"])
         self.iface_mode.grid(row=2, column=1, sticky="ew", padx=5, pady=2)
-        self.iface_mode.bind("<<ComboboxSelected>>", self._on_iface_change)
+        self.iface_mode.configure(command=self._on_iface_change)
 
         # IP Address (for routed)
         ctk.CTkLabel(frame, text="IP Address (CIDR):").grid(
@@ -245,7 +355,7 @@ class ConfigPanel(ctk.CTkFrame):
         ctk.CTkLabel(route_config, text="Type:").grid(row=0, column=0, padx=5, pady=2)
         self.route_type = ctk.CTkComboBox(route_config, values=["static", "ospf", "eigrp", "rip"])
         self.route_type.grid(row=0, column=1, sticky="ew", padx=5, pady=2)
-        self.route_type.bind("<<ComboboxSelected>>", self._on_route_change)
+        self.route_type.configure(command=self._on_route_change)
 
         ctk.CTkLabel(route_config, text="Network(s):").grid(row=1, column=0, padx=5, pady=2)
         self.route_networks = ctk.CTkEntry(
@@ -258,6 +368,11 @@ class ConfigPanel(ctk.CTkFrame):
         self.route_process = ctk.CTkEntry(route_config, placeholder_text="1 (OSPF) or 100 (EIGRP)")
         self.route_process.grid(row=2, column=1, sticky="ew", padx=5, pady=2)
         self.route_process.bind("<KeyRelease>", self._on_route_change)
+
+        ctk.CTkLabel(route_config, text="Next hop (static):").grid(row=3, column=0, padx=5, pady=2)
+        self.route_hop = ctk.CTkEntry(route_config, placeholder_text="10.0.0.2")
+        self.route_hop.grid(row=3, column=1, sticky="ew", padx=5, pady=2)
+        self.route_hop.bind("<KeyRelease>", self._on_route_change)
 
         route_config.columnconfigure(1, weight=1)
 
@@ -291,13 +406,14 @@ class ConfigPanel(ctk.CTkFrame):
         ctk.CTkLabel(ssh_frame, text="Key Modulus:").grid(row=3, column=0, padx=5, pady=5)
         self.ssh_modulus = ctk.CTkComboBox(ssh_frame, values=["1024", "2048", "4096"])
         self.ssh_modulus.grid(row=3, column=1, sticky="ew", padx=5, pady=5)
-        self.ssh_modulus.bind("<<ComboboxSelected>>", self._on_ssh_change)
+        self.ssh_modulus.configure(command=self._on_ssh_change)
 
         ssh_frame.columnconfigure(1, weight=1)
 
     def show_device(self, device: Device):
         """Display configuration for a device."""
         self.current_device = device
+        self._filled.clear()
         self.device_info.configure(text=f"{device.type.value.upper()}: {device.name}")
         self.type_label.configure(text=device.type.value.upper())
 
@@ -428,7 +544,13 @@ class ConfigPanel(ctk.CTkFrame):
     def _add_interface(self):
         if not self.current_device:
             return
-        iface = Interface(name=f"GigabitEthernet0/{len(self.current_device.config.interfaces)}")
+        names = self.app._get_available_interfaces(self.current_device)
+        used = {i.name for i in self.current_device.config.interfaces}
+        name = next((n for n in names if n not in used), None)
+        if not name:
+            return
+        mode = "access" if self.current_device.type.value == "switch" else "routed"
+        iface = Interface(name=name, mode=mode)
         self.current_device.config.interfaces.append(iface)
         self._load_interfaces()
 
@@ -468,6 +590,7 @@ class ConfigPanel(ctk.CTkFrame):
         if iface.trunk_allowed_vlans:
             self.iface_trunk_vlans.insert(0, ",".join(str(v) for v in iface.trunk_allowed_vlans))
 
+    @_edit('interface_listbox')
     def _on_iface_change(self, event=None):
         if not self.current_device:
             return
@@ -478,17 +601,28 @@ class ConfigPanel(ctk.CTkFrame):
             iface.name = self.iface_name.get()
             iface.description = self.iface_desc.get() or None
             iface.mode = InterfaceMode(self.iface_mode.get())
-            iface.ip_address = self.iface_ip.get() or None
-            iface.vlan = int(self.iface_access_vlan.get()) if self.iface_access_vlan.get() else None
-            iface.trunk_allowed_vlans = [
-                int(v.strip()) for v in self.iface_trunk_vlans.get().split(",") if v.strip()
-            ]
+            mode = iface.mode.value
+            svi = iface.name.lower().startswith("vlan")
+            ip = self.iface_ip.get().strip()
+            # Only keep a complete address, so half-typed text can't break generation
+            try:
+                ipaddress.IPv4Interface(ip)
+                valid = "/" in ip
+            except ValueError:
+                valid = False
+            iface.ip_address = ip if valid and (mode == "routed" or svi) else None
+            vlan = self.iface_access_vlan.get()
+            iface.vlan = int(vlan) if mode == "access" and vlan else None
+            trunk = self.iface_trunk_vlans.get().split(",") if mode == "trunk" else []
+            iface.trunk_allowed_vlans = [int(v) for v in trunk if v.strip()]
             self._load_interfaces()
 
     def _add_vlan(self):
         if not self.current_device:
             return
-        vlan = VLAN(id=1, name="VLAN1")
+        used = {v.id for v in self.current_device.config.vlans}
+        new_id = next(i for i in range(10, 4095) if i not in used)
+        vlan = VLAN(id=new_id, name=f"VLAN{new_id}")
         self.current_device.config.vlans.append(vlan)
         self._load_vlans()
 
@@ -503,6 +637,7 @@ class ConfigPanel(ctk.CTkFrame):
             self._load_vlans()
             self._clear_vlan_form()
 
+    @_edit('vlan_tree')
     def _on_vlan_change(self, event=None):
         if not self.current_device:
             return
@@ -518,7 +653,7 @@ class ConfigPanel(ctk.CTkFrame):
     def _add_route(self):
         if not self.current_device:
             return
-        route = RoutingProtocol(type="static", networks=[])
+        route = RoutingProtocol(type="static", networks=[], next_hop="")
         self.current_device.config.routing.append(route)
         self._load_routing()
 
@@ -533,6 +668,7 @@ class ConfigPanel(ctk.CTkFrame):
             self._load_routing()
             self._clear_route_form()
 
+    @_edit('route_tree')
     def _on_route_change(self, event=None):
         if not self.current_device:
             return
@@ -543,7 +679,11 @@ class ConfigPanel(ctk.CTkFrame):
             route = self.current_device.config.routing[idx]
             route.type = self.route_type.get()
             route.networks = [n.strip() for n in self.route_networks.get().split(",") if n.strip()]
-            route.process_id = int(self.route_process.get()) if self.route_process.get() else None
+            pid = int(self.route_process.get()) if self.route_process.get() else None
+            route.process_id = None if route.type == "rip" else pid
+            if route.type in ("ospf", "eigrp") and pid is None:
+                route.process_id = 1
+            route.next_hop = self.route_hop.get().strip()
             self._load_routing()
 
     def _on_ssh_toggle(self):
@@ -558,6 +698,7 @@ class ConfigPanel(ctk.CTkFrame):
             self.current_device.config.ssh_config = None
             self._clear_ssh_form()
 
+    @_edit(None)
     def _on_ssh_change(self, event=None):
         if not self.current_device or not self.current_device.config.ssh_config:
             return
@@ -701,7 +842,20 @@ class ConfigPanel(ctk.CTkFrame):
         ctk.CTkLabel(acl_form, text="Type:").grid(row=1, column=0, padx=5, pady=2)
         self.acl_type = ctk.CTkComboBox(acl_form, values=["standard", "extended"])
         self.acl_type.grid(row=1, column=1, sticky="ew", padx=5, pady=2)
-        self.acl_type.bind("<<ComboboxSelected>>", self._on_acl_change)
+        self.acl_type.configure(command=self._on_acl_change)
+
+        ctk.CTkLabel(acl_form, text="Apply to:").grid(row=2, column=0, padx=5, pady=2)
+        self.acl_apply = ctk.CTkEntry(acl_form, placeholder_text="GigabitEthernet0/0")
+        self.acl_apply.grid(row=2, column=1, sticky="ew", padx=5, pady=2)
+        self.acl_apply.bind("<KeyRelease>", self._on_acl_change)
+        ctk.CTkLabel(acl_form, text="Direction:").grid(row=3, column=0, padx=5, pady=2)
+        self.acl_dir = ctk.CTkComboBox(acl_form, values=["in", "out"], command=self._on_acl_change)
+        self.acl_dir.grid(row=3, column=1, sticky="ew", padx=5, pady=2)
+        ctk.CTkLabel(acl_form, text="Rules, one per line, e.g.\npermit tcp 192.168.1.0/24 any eq 80").grid(
+            row=4, column=0, columnspan=2, padx=5)
+        self.acl_rules = ctk.CTkTextbox(acl_form, height=90, wrap="none")
+        self.acl_rules.grid(row=5, column=0, columnspan=2, sticky="ew", padx=5, pady=2)
+        self.acl_rules.bind("<KeyRelease>", self._on_acl_change)
 
         acl_form.columnconfigure(1, weight=1)
 
@@ -730,7 +884,7 @@ class ConfigPanel(ctk.CTkFrame):
             ps_frame, values=["protect", "restrict", "shutdown"]
         )
         self.portsec_violation.grid(row=1, column=1, sticky="ew", padx=5, pady=5)
-        self.portsec_violation.bind("<<ComboboxSelected>>", self._on_portsec_change)
+        self.portsec_violation.configure(command=self._on_portsec_change)
 
         ctk.CTkLabel(ps_frame, text="Aging Time (min):").grid(row=2, column=0, padx=5, pady=5)
         self.portsec_aging = ctk.CTkEntry(ps_frame, width=80, placeholder_text="0")
@@ -740,7 +894,7 @@ class ConfigPanel(ctk.CTkFrame):
         ctk.CTkLabel(ps_frame, text="Aging Type:").grid(row=3, column=0, padx=5, pady=5)
         self.portsec_aging_type = ctk.CTkComboBox(ps_frame, values=["absolute", "inactivity"])
         self.portsec_aging_type.grid(row=3, column=1, sticky="ew", padx=5, pady=5)
-        self.portsec_aging_type.bind("<<ComboboxSelected>>", self._on_portsec_change)
+        self.portsec_aging_type.configure(command=self._on_portsec_change)
 
         ps_frame.columnconfigure(1, weight=1)
 
@@ -757,7 +911,7 @@ class ConfigPanel(ctk.CTkFrame):
         ctk.CTkLabel(stp_frame, text="Mode:").grid(row=0, column=0, padx=5, pady=5)
         self.stp_mode = ctk.CTkComboBox(stp_frame, values=["pvst", "rapid-pvst", "mst"])
         self.stp_mode.grid(row=0, column=1, sticky="ew", padx=5, pady=5)
-        self.stp_mode.bind("<<ComboboxSelected>>", self._on_stp_change)
+        self.stp_mode.configure(command=self._on_stp_change)
 
         ctk.CTkLabel(stp_frame, text="Priority:").grid(row=1, column=0, padx=5, pady=5)
         self.stp_priority = ctk.CTkEntry(stp_frame, width=80, placeholder_text="32768")
@@ -822,14 +976,14 @@ class ConfigPanel(ctk.CTkFrame):
         ctk.CTkLabel(ec_form, text="Protocol:").grid(row=1, column=0, padx=5, pady=2)
         self.ec_protocol = ctk.CTkComboBox(ec_form, values=["lacp", "pagp", "on"])
         self.ec_protocol.grid(row=1, column=1, sticky="ew", padx=5, pady=2)
-        self.ec_protocol.bind("<<ComboboxSelected>>", self._on_ec_change)
+        self.ec_protocol.configure(command=self._on_ec_change)
 
         ctk.CTkLabel(ec_form, text="Mode:").grid(row=2, column=0, padx=5, pady=2)
         self.ec_mode = ctk.CTkComboBox(
             ec_form, values=["active", "passive", "desirable", "auto", "on"]
         )
         self.ec_mode.grid(row=2, column=1, sticky="ew", padx=5, pady=2)
-        self.ec_mode.bind("<<ComboboxSelected>>", self._on_ec_change)
+        self.ec_mode.configure(command=self._on_ec_change)
 
         ctk.CTkLabel(ec_form, text="Members:").grid(row=3, column=0, padx=5, pady=2)
         self.ec_members = ctk.CTkEntry(ec_form, placeholder_text="Fa0/1, Fa0/2")
@@ -841,7 +995,7 @@ class ConfigPanel(ctk.CTkFrame):
             ec_form, values=["src-mac", "dst-mac", "src-dst-mac", "src-ip", "dst-ip", "src-dst-ip"]
         )
         self.ec_lb.grid(row=4, column=1, sticky="ew", padx=5, pady=2)
-        self.ec_lb.bind("<<ComboboxSelected>>", self._on_ec_change)
+        self.ec_lb.configure(command=self._on_ec_change)
 
         ec_form.columnconfigure(1, weight=1)
 
@@ -871,7 +1025,7 @@ class ConfigPanel(ctk.CTkFrame):
         ctk.CTkLabel(hsrp_form, text="Protocol:").grid(row=0, column=0, padx=5, pady=2)
         self.hsrp_protocol = ctk.CTkComboBox(hsrp_form, values=["hsrp", "vrrp", "glbp"])
         self.hsrp_protocol.grid(row=0, column=1, sticky="ew", padx=5, pady=2)
-        self.hsrp_protocol.bind("<<ComboboxSelected>>", self._on_hsrp_change)
+        self.hsrp_protocol.configure(command=self._on_hsrp_change)
 
         ctk.CTkLabel(hsrp_form, text="Group:").grid(row=1, column=0, padx=5, pady=2)
         self.hsrp_group = ctk.CTkEntry(hsrp_form, width=80, placeholder_text="1")
@@ -1003,6 +1157,7 @@ class ConfigPanel(ctk.CTkFrame):
         self.dhcp_lease.delete(0, "end")
 
     def _load_nat(self):
+        self._clear_nat_form()
         if self.current_device.config.nat_config:
             nat = self.current_device.config.nat_config
             self.nat_inside.delete(0, "end")
@@ -1036,6 +1191,9 @@ class ConfigPanel(ctk.CTkFrame):
     def _clear_acl_form(self):
         self.acl_name.delete(0, "end")
         self.acl_type.set("extended")
+        self.acl_apply.delete(0, "end")
+        self.acl_dir.set("in")
+        self.acl_rules.delete("1.0", "end")
 
     def _load_portsec(self):
         if self.current_device.config.port_security:
@@ -1119,6 +1277,8 @@ class ConfigPanel(ctk.CTkFrame):
         self.hsrp_interface.delete(0, "end")
 
     def _load_hardening(self):
+        for name in ("motd", "login", "syslog", "ntp", "snmp_comm", "snmp_loc", "snmp_contact"):
+            getattr(self, f"hard_{name}").delete(0, "end")
         if self.current_device and self.current_device.config.hardening:
             h = self.current_device.config.hardening
             self.hard_motd.delete(0, "end")
@@ -1181,6 +1341,7 @@ class ConfigPanel(ctk.CTkFrame):
             self._load_dhcp()
             self._clear_dhcp_form()
 
+    @_edit('dhcp_tree')
     def _on_dhcp_change(self, event=None):
         if not self.current_device:
             return
@@ -1196,6 +1357,7 @@ class ConfigPanel(ctk.CTkFrame):
             pool.lease_days = int(self.dhcp_lease.get()) if self.dhcp_lease.get() else 1
             self._load_dhcp()
 
+    @_edit(None)
     def _on_nat_change(self, event=None):
         if not self.current_device:
             return
@@ -1215,6 +1377,7 @@ class ConfigPanel(ctk.CTkFrame):
                 inside, outside = line.split("=", 1)
                 nat.static_mappings.append({inside.strip(): outside.strip()})
 
+    @_edit('acl_tree')
     def _on_acl_change(self, event=None):
         if not self.current_device:
             return
@@ -1225,6 +1388,18 @@ class ConfigPanel(ctk.CTkFrame):
             acl = self.current_device.config.acls[idx]
             acl.name = self.acl_name.get()
             acl.type = self.acl_type.get()
+            acl.direction = self.acl_dir.get()
+            acl.applied_interfaces = [i.strip() for i in self.acl_apply.get().split(",") if i.strip()]
+            rules, bad = [], []
+            for number, line in enumerate(self.acl_rules.get("1.0", "end").splitlines(), 1):
+                if line.strip():
+                    try:
+                        rules.append(parse_rule(line, acl.type))
+                    except (ValueError, IndexError):
+                        bad.append(str(number))
+            acl.rules = rules
+            self.app.status_var.set(
+                f"Rule line {', '.join(bad)} is incomplete and is left out" if bad else "Rules saved")
             self._load_acl()
 
     def _add_acl(self):
@@ -1256,6 +1431,7 @@ class ConfigPanel(ctk.CTkFrame):
         else:
             self.current_device.config.port_security = None
 
+    @_edit(None)
     def _on_portsec_change(self, event=None):
         if not self.current_device or not self.current_device.config.port_security:
             return
@@ -1266,6 +1442,7 @@ class ConfigPanel(ctk.CTkFrame):
         ps.aging_time = int(self.portsec_aging.get()) if self.portsec_aging.get() else 0
         ps.aging_type = self.portsec_aging_type.get()
 
+    @_edit(None)
     def _on_stp_change(self, event=None):
         if not self.current_device:
             return
@@ -1302,6 +1479,7 @@ class ConfigPanel(ctk.CTkFrame):
             self._load_etherchannel()
             self._clear_ec_form()
 
+    @_edit('ec_tree')
     def _on_ec_change(self, event=None):
         if not self.current_device:
             return
@@ -1337,6 +1515,7 @@ class ConfigPanel(ctk.CTkFrame):
             self._load_hsrp()
             self._clear_hsrp_form()
 
+    @_edit('hsrp_tree')
     def _on_hsrp_change(self, event=None):
         if not self.current_device:
             return
@@ -1353,6 +1532,7 @@ class ConfigPanel(ctk.CTkFrame):
             hsrp.interface = self.hsrp_interface.get()
             self._load_hsrp()
 
+    @_edit(None)
     def _on_hardening_change(self, event=None):
         if not self.current_device:
             return

@@ -58,7 +58,7 @@ class TopologyCanvas(ctk.CTkFrame):
 
         self.canvas = Canvas(
             self.canvas_frame,
-            bg="#1a1a2e",
+            bg="#1a1b26",
             highlightthickness=0,
         )
         self.canvas.grid(row=0, column=0, sticky="nsew")
@@ -97,9 +97,9 @@ class TopologyCanvas(ctk.CTkFrame):
         end_y = int(math.ceil(y2 / GRID_SPACING)) * GRID_SPACING
 
         for x in range(start_x, end_x + 1, GRID_SPACING):
-            self.canvas.create_line(x, y1, x, y2, fill="#2a2a4a", tags="grid")
+            self.canvas.create_line(x, y1, x, y2, fill="#222436", tags="grid")
         for y in range(start_y, end_y + 1, GRID_SPACING):
-            self.canvas.create_line(x1, y, x2, y, fill="#2a2a4a", tags="grid")
+            self.canvas.create_line(x1, y, x2, y, fill="#222436", tags="grid")
         self.canvas.tag_lower("grid")
 
     @staticmethod
@@ -176,6 +176,13 @@ class TopologyCanvas(ctk.CTkFrame):
 
         self.canvas.configure(scrollregion=(x1, y1, x2, y2))
         self._draw_grid(x1, y1, x2, y2)
+        self.canvas.delete("hint")
+        if not self.device_widgets:
+            self.canvas.create_text(
+                300, 200, tags="hint", fill="#c0caf5", justify="center", font=("Arial", 13),
+                text="1. Add devices from the toolbar\n2. Connect them\n"
+                     "3. Click a device to configure it\n4. Generate commands",
+            )
         self._update_scrollbars()
 
     def add_device(self, device: Device):
@@ -392,8 +399,8 @@ class DeviceWidget:
             self.y,
             self.x + DEVICE_SIZE,
             self.y + DEVICE_SIZE,
-            fill=color,
-            outline="#ffffff",
+            fill="#24283b",
+            outline=color,
             width=2,
             tags=("device", self.device.id),
         )
@@ -403,7 +410,7 @@ class DeviceWidget:
             self.x + DEVICE_SIZE // 2,
             self.y + 20,
             text=icon,
-            fill="white",
+            fill=color,
             font=("Arial", 24),
             tags=("device", self.device.id),
         )
@@ -446,8 +453,8 @@ class DeviceWidget:
 
         # Start drag
         self.app.canvas.drag_widget = self
-        self.app.canvas.drag_start_x = event.x - self.x
-        self.app.canvas.drag_start_y = event.y - self.y
+        self.app.canvas.drag_start_x = self.canvas.canvasx(event.x) - self.x
+        self.app.canvas.drag_start_y = self.canvas.canvasy(event.y) - self.y
 
     def _on_drag(self, event):
         """Handle drag."""
@@ -457,6 +464,12 @@ class DeviceWidget:
             new_x = x - self.app.canvas.drag_start_x
             new_y = y - self.app.canvas.drag_start_y
             self.place(new_x, new_y)
+            self.canvas.delete("connection")
+            self.app.canvas.connection_labels.clear()
+            self.app.canvas.connection_lines.clear()
+            self.device.position = Position(x=new_x, y=new_y)
+            for link in self.app.topology.connections:
+                self.app.canvas.draw_connection(link)
 
     def _on_release(self, event):
         """Handle release."""
@@ -491,7 +504,7 @@ class DeviceWidget:
     def set_selected(self, selected: bool):
         """Update selection visual state."""
         self.selected = selected
-        outline = "#ffff00" if selected else "#ffffff"
+        outline = "#ffffff" if selected else DEVICE_COLORS[self.device.type]
         width = 3 if selected else 2
         self.canvas.itemconfig(self.rect_id, outline=outline, width=width)
 
